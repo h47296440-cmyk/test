@@ -1,0 +1,3229 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>We craft (Epic Terrain, PVP Multi & Modding Edition)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background: #0c1b2b; font-family: 'Helvetica Neue', Arial, sans-serif; user-select: none; }
+        canvas { display: block; image-rendering: pixelated; position: fixed; top: 0; left: 0; }
+
+        /* マインクラフト風メニューレイヤー */
+        #launch-layer {
+            position: fixed; inset: 0; z-index: 9999;
+            background: linear-gradient(rgba(16, 42, 66, 0.7), rgba(8, 20, 36, 0.95)), url('input_file_0.png');
+            background-size: cover; background-position: center;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            box-sizing: border-box;
+            overflow-y: auto;
+            padding: 20px;
+        }
+
+        /* Java Edition風タイトルロゴ */
+        .title-container {
+            position: relative;
+            margin-bottom: 25px;
+        }
+        .main-title {
+            font-size: 68px;
+            font-family: 'Impact', 'Arial Black', sans-serif;
+            color: #dbdbdb;
+            text-shadow: 
+                0 2px 0 #9c9c9c, 0 4px 0 #7c7c7c, 0 6px 0 #5c5c5c, 
+                0 8px 0 #3c3c3c, 0 10px 12px rgba(0,0,0,0.8);
+            font-weight: 900;
+            letter-spacing: 5px;
+            transform: scale(1.1, 0.95);
+            margin: 0;
+            text-transform: uppercase;
+        }
+        .splash-text {
+            position: absolute;
+            right: -30px;
+            bottom: -15px;
+            color: #ffff00;
+            font-size: 18px;
+            font-weight: bold;
+            font-family: 'Comic Sans MS', sans-serif;
+            text-shadow: 2px 2px 0px #3f3f00;
+            transform: rotate(-15deg);
+            animation: splashAnim 0.4s infinite alternate ease-in-out;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+        @keyframes splashAnim {
+            from { transform: rotate(-15deg) scale(1.0); }
+            to { transform: rotate(-15deg) scale(1.15); }
+        }
+
+        /* 本家風グレーボタン */
+        .mc-btn-menu {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            width: 320px;
+        }
+        .mc-btn {
+            background: #4a4a4a;
+            border: 2px solid #000000;
+            border-top-color: #8b8b8b;
+            border-left-color: #8b8b8b;
+            border-right-color: #373737;
+            border-bottom-color: #373737;
+            color: #e0e0e0;
+            padding: 8px 0;
+            width: 100%;
+            text-align: center;
+            font-size: 14px;
+            font-weight: bold;
+            text-shadow: 2px 2px 0 #000;
+            cursor: pointer;
+            box-sizing: border-box;
+            user-select: none;
+        }
+        .mc-btn:hover {
+            background: #7ca350;
+            border-top-color: #bee28a;
+            border-left-color: #bee28a;
+            border-right-color: #577337;
+            border-bottom-color: #577337;
+            color: #ffffff;
+        }
+
+        /* ゲームモード選択 */
+        .gamemode-select {
+            display: flex;
+            gap: 10px;
+            width: 320px;
+            margin-bottom: 12px;
+        }
+        .gm-btn {
+            flex: 1;
+            background: #2a2a2a;
+            border: 2px solid #000;
+            border-top-color: #555;
+            color: #888;
+            padding: 6px 0;
+            text-align: center;
+            font-size: 12px;
+            font-weight: bold;
+            cursor: pointer;
+            text-shadow: 1px 1px 0 #000;
+        }
+        .gm-btn.active {
+            background: #7ca350;
+            border-top-color: #bee28a;
+            color: #fff;
+        }
+
+        /* パネル共通設定 (ゲーム内オーバーレイを可能にするためfixed指定に修正) */
+        #multiplay-panel, #settings-panel, #mod-panel {
+            background: rgba(16, 16, 16, 0.95);
+            border: 3px solid #3c3c3c;
+            padding: 15px;
+            width: 340px;
+            color: #fff;
+            font-size: 12px;
+            box-sizing: border-box;
+            display: none;
+            max-height: 80vh;
+            overflow-y: auto;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 10000;
+        }
+        #multiplay-panel h3, #settings-panel h3, #mod-panel h3 { margin: 0 0 10px 0; font-size: 14px; text-align: center; color: #ffaa00; text-shadow: 1px 1px 0 #000;}
+        .panel-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 5px; }
+        .panel-input { background: #222; border: 1.5px solid #555; color: #fff; padding: 4px; width: 60%; border-radius: 2px; font-family: monospace; font-size: 11px; }
+        .panel-btn { background: #3a5fcd; border: 1.5px solid #000; color: #fff; padding: 4px 8px; cursor: pointer; font-weight: bold; border-radius: 2px; }
+        .panel-btn:hover { background: #4a6fdd; }
+        #friend-list { max-height: 70px; overflow-y: auto; background: rgba(255,255,255,0.05); padding: 5px; border-radius: 2px; margin-top: 5px; }
+        .friend-item { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; padding: 2px; background: rgba(0,0,0,0.3); }
+
+        #game-ui { position: absolute; inset: 0; z-index: 1000; pointer-events: none; display: none; }
+        #top-hud { position: absolute; top: 12px; width: 100%; display: flex; justify-content: space-between; padding: 0 15px; box-sizing: border-box; }
+        .stat-bar { display: flex; gap: 2px; }
+        .heart { width: 18px; height: 18px; background: #ff2222; clip-path: polygon(50% 15%, 100% 0, 100% 50%, 50% 100%, 0 50%, 0 0); filter: drop-shadow(1px 1px 0px #000); }
+        .meat { width: 18px; height: 18px; background: #8b4513; border-radius: 50% 0; border: 1.5px solid #000; filter: drop-shadow(1px 1px 0px #000); }
+        
+        #hotbar-wrap { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; }
+        #hotbar { display: flex; background: rgba(0,0,0,0.6); border: 3px solid #333; padding: 3px; border-radius: 4px; pointer-events: auto; }
+        .slot { width: 44px; height: 44px; border: 2px solid #8b8b8b; margin: 1px; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; background: rgba(0,0,0,0.4); cursor: pointer; }
+        .slot.active { border-color: #fff; outline: 1.5px solid #fff; background: rgba(255,255,255,0.3); }
+        .slot img { width: 32px; height: 32px; image-rendering: pixelated; display: block; }
+        .count { position: absolute; bottom: 2px; right: 4px; color: #fff; font-size: 11px; font-family: monospace; font-weight: bold; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; z-index: 10; }
+        .block-name { position: absolute; top: -30px; background: rgba(0,0,0,0.85); color: #fff; padding: 4px 8px; font-size: 11px; border-radius: 3px; white-space: nowrap; display: none; box-shadow: 0 2px 5px rgba(0,0,0,0.5); z-index: 20; }
+        .slot:hover .block-name { display: block; }
+
+        #crosshair { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #fff; font-size: 26px; mix-blend-mode: difference; }
+        #debug { position: absolute; bottom: 85px; left: 10px; color: #fff; font-size: 11px; opacity: 0.8; background: rgba(0,0,0,0.6); padding: 8px; border-radius: 4px; line-height: 1.5; pointer-events: none; }
+
+        #mining-bar-wrap { position: absolute; top: 55%; left: 50%; transform: translateX(-50%); width: 120px; height: 8px; background: rgba(0,0,0,0.5); border: 2px solid #000; display: none; border-radius: 2px;}
+        #mining-bar-fill { width: 0%; height: 100%; background: #5fa32a; }
+
+        #crafting-screen { position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 2000; display: none; align-items: center; justify-content: center; pointer-events: auto; }
+        #craft-box { background: #c6c6c6; border: 4px solid #3a3a3a; padding: 15px; border-radius: 2px; width: 640px; box-shadow: 0 10px 25px rgba(0,0,0,0.8); display: flex; flex-direction: column; max-height: 90vh; }
+        #craft-title { font-size: 18px; color: #222; font-weight: bold; margin-bottom: 12px; text-shadow: 0.5px 0.5px #fff; text-align: center; }
+        
+        .section-title { font-size: 13px; color: #333; font-weight: bold; margin-top: 10px; margin-bottom: 5px; }
+        #inventory-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; background: rgba(0,0,0,0.15); padding: 8px; border: 2px inset #fff; border-radius: 4px; max-height: 200px; overflow-y: auto;}
+        
+        #recipe-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; flex-grow: 1; overflow-y: auto; background: #999; padding: 6px; border: 3px solid #3a3a3a; border-radius: 2px; }
+        .recipe-item { display: flex; flex-direction: column; justify-content: space-between; background: rgba(255,255,255,0.2); padding: 8px; border: 2px solid #555; border-radius: 3px; }
+        .recipe-item:hover { background: rgba(255,255,255,0.4); }
+        .craft-btn { background: #3c8527; border: 2px solid #000; color: white; padding: 4px 0; font-weight: bold; cursor: pointer; font-size: 12px; margin-top: 5px; width: 100%;}
+        .craft-btn:disabled { background: #666; cursor: not-allowed; }
+
+        /* チャットシステムUI - 画面を覆いすぎない位置、初期非表示 */
+        #chat-panel {
+            position: absolute; bottom: 180px; left: 10px; width: 420px; height: 220px;
+            background: rgba(10, 10, 10, 0.9); border: 2px solid #444; border-radius: 4px; pointer-events: auto;
+            display: none; flex-direction: column; z-index: 1005; font-family: monospace;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.6);
+        }
+        #chat-log {
+            flex-grow: 1; overflow-y: auto; padding: 8px; color: #fff; font-size: 12px;
+            line-height: 1.4; text-shadow: 1px 1px 0px #000;
+        }
+        #chat-input-row { display: flex; background: rgba(0,0,0,0.8); padding: 5px; border-top: 1px solid #444; }
+        #chat-input {
+            flex-grow: 1; background: transparent; border: none; color: #fff; outline: none;
+            font-size: 12px; font-family: monospace; padding: 3px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="launch-layer">
+        <div class="title-container">
+            <h1 class="main-title">We craft</h1>
+            <div class="splash-text">Realm Edition!</div>
+        </div>
+
+        <!-- ゲームモード選択 -->
+        <div class="gamemode-select">
+            <div id="gm-survival-btn" class="gm-btn active" onclick="window.selectGameMode('survival')">🌳 サバイバル</div>
+            <div id="gm-creative-btn" class="gm-btn" onclick="window.selectGameMode('creative')">💎 クリエイティブ</div>
+        </div>
+
+        <div class="mc-btn-menu">
+            <div class="mc-btn" onclick="window.launchGame()">ゲーム開始</div>
+            <div class="mc-btn" onclick="window.toggleMultiPanel()">マルチプレイ設定...</div>
+            <div class="mc-btn" onclick="window.toggleSettingsPanel()">詳細設定...</div>
+            <div class="mc-btn" onclick="window.toggleModPanel()">MODアドオン...</div>
+            <div class="mc-btn" onclick="alert('ブラウザのタブを閉じて終了してください')">終了</div>
+        </div>
+        
+        <p style="color:#5fa32a; font-size:12px; margin-top:25px; text-shadow: 1px 1px 0 #000;"><b>[E]: クラフト / [F5] または [V]: 視点切り替え / [T] または [/]: チャット・コマンド / 左クリック: 破壊・攻撃</b></p>
+    </div>
+
+    <!-- マルチプレイ設定 -->
+    <div id="multiplay-panel" onclick="event.stopPropagation()">
+        <h3>🌐 マルチプレイ設定</h3>
+        <div class="panel-row">
+            <span>あなたのID:</span>
+            <input type="text" id="my-peer-id" class="panel-input" readonly>
+        </div>
+        <div class="panel-row" style="justify-content: flex-end; margin-bottom: 12px;">
+            <button class="panel-btn" onclick="window.copyMyId()">IDをコピー</button>
+        </div>
+        <div class="panel-row">
+            <span>接続先ID:</span>
+            <input type="text" id="dest-peer-id" class="panel-input" placeholder="mc-xxxxxx">
+        </div>
+        <div class="panel-row" style="justify-content: flex-end;">
+            <button class="panel-btn" onclick="window.connectToPeer()">相手と接続する</button>
+        </div>
+        <div style="margin-top:10px; font-weight:bold; color: #ffaa00;">👥 登録フレンド:</div>
+        <div id="friend-list"></div>
+        <div style="margin-top:15px; display:flex; gap:10px;">
+            <button class="panel-btn" style="flex:1; background:#7ca350;" onclick="window.toggleMultiPanel(); if(!window.gameInstance){ window.launchGame(); } else { document.body.requestPointerLock(); }">適用して閉じる</button>
+            <button class="panel-btn" style="flex:1; background:#555;" onclick="window.toggleMultiPanel(); if(window.gameInstance){ document.body.requestPointerLock(); }">閉じる</button>
+        </div>
+    </div>
+
+    <!-- 詳細設定パネル -->
+    <div id="settings-panel" onclick="event.stopPropagation()">
+        <h3>⚙️ 詳細設定</h3>
+        <div class="panel-row">
+            <label style="cursor:pointer;"><input type="checkbox" id="pvp-mode-chk"> ⚔️ 専用PVPアリーナマップ</label>
+        </div>
+        <div class="panel-row">
+            <label style="cursor:pointer;"><input type="checkbox" id="always-day-chk"> ☀ 常に昼間に固定</label>
+        </div>
+        <div class="panel-row">
+            <label style="cursor:pointer;"><input type="checkbox" id="spawn-enemies-chk" checked> 🧟 敵モブのスポーンを許可</label>
+        </div>
+        <div class="panel-row" style="flex-direction: column; align-items: flex-start; margin-top: 5px;">
+            <span>👁️ 描画範囲 (チャンク距離): <span id="chunk-val">48</span></span>
+            <input type="range" id="chunk-range" min="16" max="112" step="16" value="48" style="width: 100%; margin-top:4px;" oninput="document.getElementById('chunk-val').innerText=this.value">
+        </div>
+        <div style="border-top:1px solid #555; margin-top:10px; padding-top:10px;">
+            <div style="font-weight:bold; margin-bottom:5px; color:#ffaa00;">💾 ワールドデータ管理:</div>
+            <div class="panel-row">
+                <button class="panel-btn" style="width:48%; background:#5fa32a;" onclick="window.exportWorldData()">書き出し (Export)</button>
+                <button class="panel-btn" style="width:48%; background:#3a5fcd;" onclick="document.getElementById('import-file').click()">読み込み (Import)</button>
+            </div>
+            <input type="file" id="import-file" style="display:none;" onchange="window.importWorldData(event)">
+        </div>
+        <div class="panel-row" style="justify-content: center; margin-top: 15px;">
+            <button class="panel-btn" style="background:#555;" onclick="window.toggleSettingsPanel()">閉じる</button>
+        </div>
+    </div>
+
+    <!-- MODパネル -->
+    <div id="mod-panel" onclick="event.stopPropagation()">
+        <h3>🛠️ MOD (アドオン) 設定</h3>
+        <p style="font-size:10px; color:#bbb; margin:0 0 8px 0; line-height:1.3;">JavaScriptを入力することでブロック定義、レシピ追加、およびステータスや爆発などの拡張APIを操作できます。</p>
+        <textarea id="mod-code" style="width:100%; height:120px; background:#111; color:#0f0; font-family:monospace; border:1px solid #555; font-size:10px; box-sizing:border-box; padding:4px;" placeholder="// 例: 新しいブロックの定義や、ステータス変更、カスタム爆発&#10;BLOCKS[80] = { c: '#ff00ff', n: 'MODブロック', h: 0.5 };&#10;RECIPES.push({ result: 80, count: 4, ingredients: [{ id: 1, count: 1 }], name: 'MODブロック(土1)' });&#10;&#10;// 拡張API例:&#10;// modSetMaxHP(40); // 最大HPを40にする&#10;// modSetSpeed(2.5); // 速度を2.5倍にする&#10;// modExplode(8, 45, 8, 5); // 座標(8,45,8)で半径5 of 爆発を起こす&#10;// game.p.hp = 20; // 元データやゲーム内の本来のパラメータに直接アクセス"></textarea>
+        <div class="panel-row" style="justify-content: space-between; margin-top:8px;">
+            <button class="panel-btn" style="background:#7ca350;" onclick="window.applyModCode()">MODを適用</button>
+            <button class="panel-btn" style="background:#555;" onclick="window.toggleModPanel()">閉じる</button>
+        </div>
+    </div>
+
+    <!-- 招待を知らせるポップアップ表示用の要素 -->
+    <div id="invite-popup" style="display:none; position:fixed; top:20px; right:20px; background:rgba(16,16,16,0.95); border:3px solid #7ca350; padding:15px; color:#fff; z-index:10005; width:280px; font-family:monospace; border-radius:4px; box-shadow:0 4px 15px rgba(0,0,0,0.5);">
+        <div id="invite-text" style="margin-bottom:12px; font-size:12px; line-height:1.4;">フレンドがあなたを招待しています。</div>
+        <button id="invite-join-btn" class="panel-btn" style="background:#7ca350; width:100%; font-size:12px; padding:6px 0;">ワールドに入る</button>
+        <button class="panel-btn" style="background:#555; width:100%; margin-top:5px; font-size:11px; padding:4px 0;" onclick="document.getElementById('invite-popup').style.display='none'">閉じる</button>
+    </div>
+
+    <div id="game-ui">
+        <div id="top-hud">
+            <div id="hp-row" class="stat-bar"></div>
+            <div id="food-row" class="stat-bar"></div>
+        </div>
+        <div id="mining-bar-wrap"><div id="mining-bar-fill"></div></div>
+        <div id="hotbar-wrap">
+            <div id="hotbar"></div>
+        </div>
+        <div id="crosshair">+</div>
+        <div id="debug"></div>
+
+        <!-- チャットUI -->
+        <div id="chat-panel">
+            <div id="chat-log"></div>
+            <div id="chat-input-row">
+                <span style="color:#fff; padding:0 4px; font-weight:bold;">></span>
+                <input type="text" id="chat-input" placeholder="メッセージを入力、または /コマンドを入力">
+            </div>
+        </div>
+
+        <!-- ゲーム中いつでも接続可能なマルチプレイパネル起動ボタン (参加者カウント付き) -->
+        <button id="in-game-multi-btn" style="position:absolute; top:12px; right:15px; pointer-events:auto; background:#4a4a4a; border:2px solid #000; color:#fff; padding:4px 8px; font-size:12px; cursor:pointer; font-weight:bold; z-index:1001; text-shadow:1px 1px 0 #000;" onclick="window.toggleMultiPanel(); if(window.gameInstance) { document.exitPointerLock(); }">
+            🌐 マルチ接続 <span id="peer-count-badge" style="background:#7ca350; border-radius:8px; padding:1px 5px; font-size:10px; margin-left:3px;">1/16</span>
+        </button>
+    </div>
+
+    <div id="crafting-screen">
+        <div id="craft-box">
+            <div id="craft-title">クラフト & インベントリ</div>
+            <div class="section-title">📦 所持アイテム (クリックでホットバーに装備)</div>
+            <div id="inventory-grid"></div>
+            <div class="section-title">🛠️ 合成レシピを選択してクラフト (全レシピ網羅)</div>
+            <div id="recipe-list"></div>
+            <p style="font-size:12px; color:#444; text-align:center; margin-top:12px; margin-bottom:0; font-weight:bold;">[Eキー] を押すとゲーム画面に戻ります</p>
+        </div>
+    </div>
+
+<script>
+const WORLD_H = 100;
+let SEED = Math.random() * 999999;
+
+const BLOCKS = {
+    1:  { c: '#5a9b2b', n: '草ブロック', side: true, h: 0.6 },
+    2:  { c: '#7c5432', n: '土', h: 0.5 },
+    3:  { c: '#888888', n: '石', h: 1.5, pReq: 1 },
+    4:  { c: '#ffffff', n: '雪ブロック', h: 0.2 },
+    5:  { c: '#1c4fad', tr: true, op: 0.6, n: '水源', fix: true },
+    51: { c: '#1c4fad', tr: true, op: 0.6, n: '水流1', fix: true, hide: true },
+    52: { c: '#1c4fad', tr: true, op: 0.6, n: '水流2', fix: true, hide: true },
+    53: { c: '#1c4fad', tr: true, op: 0.6, n: '水流3', fix: true, hide: true },
+    6:  { c: '#dbd3a0', n: '砂', h: 0.5 },
+
+    7:  { c: '#5b422d', n: 'オークの原木', h: 2.0 },
+    8:  { c: '#2d601e', tr: true, n: '葉', h: 0.2 },
+    9:  { c: '#141414', fix: true, n: '岩盤', h: 9999 },
+    17: { c: '#7a7a7a', n: '砂利', pattern: 'gravel', h: 0.6 },
+    24: { c: '#ff5500', n: 'マグマ源', emitLight: true, tr: true, op: 0.9, fix: true },
+    241:{ c: '#ff5500', n: 'マグマ流1', emitLight: true, tr: true, op: 0.9, fix: true, hide: true },
+    242:{ c: '#ff5500', n: 'マグマ流2', emitLight: true, tr: true, op: 0.9, fix: true, hide: true },
+    243:{ c: '#ff5500', n: 'マグマ流3', emitLight: true, tr: true, op: 0.9, fix: true, hide: true },
+
+    33: { c: '#3d2e1a', n: 'スプルースの原木', h: 2.0 },
+    34: { c: '#d4cbbe', n: 'シラカバの原木', h: 2.0 },
+    35: { c: '#4a3d24', n: 'ジャングルの原木', h: 2.0 },
+    36: { c: '#b07b48', n: 'オークの木材', pattern: 'plank', h: 1.5 },
+    37: { c: '#6b4d2f', n: 'スプルースの木材', pattern: 'plank', h: 1.5 },
+    38: { c: '#e7d6a7', n: 'シラカバの木材', pattern: 'plank', h: 1.5 },
+    48: { c: '#a07153', n: 'ジャングルの木材', pattern: 'plank', h: 1.5 },
+
+    39: { c: '#3b3b3b', n: '深層岩', h: 3.0, pReq: 1 },
+    40: { c: '#f0f5f5', n: '閃緑岩', h: 1.5, pReq: 1 },
+    41: { c: '#b56557', n: '花崗岩', h: 1.5, pReq: 1 },
+    42: { c: '#808080', n: '安山岩', h: 1.5, pReq: 1 },
+    43: { c: '#7a3e3e', n: 'ネザーラック', h: 0.4, pReq: 1 },
+    44: { c: '#ffcc00', n: 'グロウストーン', emitLight: true, h: 0.3 },
+    45: { c: '#473527', n: 'ソウルサンド', h: 0.5 },
+    46: { c: '#dbd3a0', n: 'エンドストーン', h: 3.0, pReq: 1 },
+
+    14: { c: '#636363', n: '石炭鉱石', pattern: 'ore', oc: '#1c1c1c', h: 3.0, pReq: 1 },
+    18: { c: '#636363', n: '鉄鉱石', pattern: 'ore', oc: '#d8af93', h: 3.0, pReq: 2 },
+    19: { c: '#636363', n: '金鉱石', pattern: 'ore', oc: '#fced5d', h: 3.0, pReq: 3 },
+    15: { c: '#636363', n: 'ダイヤモンド鉱石', pattern: 'ore', oc: '#4dedf0', h: 3.0, pReq: 3 },
+    26: { c: '#636363', n: 'レッドストーン鉱石', pattern: 'ore', oc: '#ff0000', h: 3.0, pReq: 3 },
+    27: { c: '#636363', n: 'ラピスラズリ鉱石', pattern: 'ore', oc: '#0000ff', h: 3.0, pReq: 2 },
+    28: { c: '#636363', n: 'エメラルド鉱石', pattern: 'ore', oc: '#00ff00', h: 3.0, pReq: 3 },
+    47: { c: '#636363', n: '銅鉱石', pattern: 'ore', oc: '#c27a47', h: 3.0, pReq: 1 },
+
+    11: { c: '#595959', n: '丸石', pattern: 'cobble', h: 2.0, pReq: 1 },
+    12: { c: '#ab7a4e', n: '作業台', pattern: 'crate', h: 2.5 },
+    13: { c: '#3a3a3a', n: 'かまど', pattern: 'furnace', h: 3.5, pReq: 1 },
+    16: { c: '#ffaa00', n: 'たいまつ', emitLight: true, isTorch: true, h: 0.1 },
+    20: { c: '#a54432', n: 'レンガ', pattern: 'brick', h: 2.0, pReq: 1 },
+    21: { c: '#c3e3e8', tr: true, op: 0.4, n: 'ガラス', pattern: 'glass', h: 0.3 },
+    25: { c: '#ded2bc', n: '砂岩', pattern: 'brick', h: 0.8, pReq: 1 },
+    29: { c: '#15101a', n: '黒曜石', h: 10.0, pReq: 4 },
+    30: { c: '#7a7a7a', n: '石レンガ', pattern: 'brick', h: 1.5, pReq: 1 },
+    31: { c: '#b0331e', n: 'TNT', pattern: 'tnt', h: 0.1 },
+    32: { c: '#5c4033', n: '本棚', pattern: 'shelf', h: 1.5 },
+    49: { c: '#5a3b2b', n: '耕地', pattern: 'farmland', h: 0.5 },
+    50: { c: '#d1b954', n: '小麦ブロック', pattern: 'wheat', h: 0.2 },
+
+    // 紫のポータルブロック
+    60: { c: '#8a2be2', tr: true, op: 0.6, n: 'ポータル', fix: true },
+
+    22: { c: '#8b5a2b', n: '棒', pattern: 'stick', item: true },
+    101:{ c: '#1c1c1c', n: '石炭', pattern: 'ingot', item: true },
+    102:{ c: '#d8af93', n: '鉄インゴット', pattern: 'ingot', item: true },
+    103:{ c: '#fced5d', n: '金インゴット', pattern: 'ingot', item: true },
+    104:{ c: '#4dedf0', n: 'ダイヤモンド', pattern: 'gem', item: true },
+    105:{ c: '#ff0000', n: 'レッドストーン', pattern: 'dust', item: true },
+    106:{ c: '#c27a47', n: '銅インゴット', pattern: 'ingot', item: true },
+    107:{ c: '#36b856', n: 'エメラルド', pattern: 'gem', item: true },
+    108:{ c: '#0000ff', n: 'ラピスラズリ', pattern: 'dust', item: true },
+    110:{ c: '#888888', n: 'バケツ', pattern: 'bucket', item: true },
+    111:{ c: '#1c4fad', n: '水バケツ', pattern: 'bucket_water', item: true },
+    112:{ c: '#ff5500', n: '溶岩バケツ', pattern: 'bucket_lava', item: true },
+    109:{ c: '#5fa32a', n: '小麦の種', pattern: 'seeds', item: true },
+    
+    200:{ c: '#8b5a2b', n: '木のツルハシ', pattern: 'pick', toolLevel: 1, item: true },
+    201:{ c: '#595959', n: '石のツルハシ', pattern: 'pick', toolLevel: 2, item: true },
+    202:{ c: '#d8af93', n: '鉄のツルハシ', pattern: 'pick', toolLevel: 3, item: true },
+    203:{ c: '#4dedf0', n: 'ダイヤのツルハシ', pattern: 'pick', toolLevel: 4, item: true },
+    204:{ c: '#fced5d', n: '金のツルハシ', pattern: 'pick', toolLevel: 4, item: true }, 
+    
+    210:{ c: '#8b5a2b', n: '木の剣', pattern: 'sword', toolLevel: 1, item: true },
+    211:{ c: '#595959', n: '石の剣', pattern: 'sword', toolLevel: 2, item: true },
+    212:{ c: '#d8af93', n: '鉄の剣', pattern: 'sword', toolLevel: 3, item: true },
+    213:{ c: '#4dedf0', n: 'ダイヤの剣', pattern: 'sword', toolLevel: 4, item: true },
+    
+    220:{ c: '#8b5a2b', n: '木の斧', pattern: 'axe', toolLevel: 1, item: true },
+    221:{ c: '#595959', n: '石の斧', pattern: 'axe', toolLevel: 2, item: true },
+    222:{ c: '#d8af93', n: '鉄の斧', pattern: 'axe', toolLevel: 3, item: true },
+    223:{ c: '#4dedf0', n: 'ダイヤの斧', pattern: 'axe', toolLevel: 4, item: true },
+
+    230:{ c: '#8b5a2b', n: '木のシャベル', pattern: 'shovel', toolLevel: 1, item: true },
+    231:{ c: '#595959', n: '石のシャベル', pattern: 'shovel', toolLevel: 2, item: true },
+    232:{ c: '#d8af93', n: '鉄のシャベル', pattern: 'shovel', toolLevel: 3, item: true }
+};
+
+const RECIPES = [
+    { result: 36, count: 4, ingredients: [{ id: 7, count: 1 }], name: 'オークの木材 (原木1)' },
+    { result: 37, count: 4, ingredients: [{ id: 33, count: 1 }], name: 'スプルースの木材 (原木1)' },
+    { result: 38, count: 4, ingredients: [{ id: 34, count: 1 }], name: 'シラカバの木材 (原木1)' },
+    { result: 48, count: 4, ingredients: [{ id: 35, count: 1 }], name: 'ジャングルの木材 (原木1)' },
+    { result: 22, count: 4, ingredients: [{ id: 36, count: 2 }], name: '棒 (木材2)' },
+    { result: 12, count: 1, ingredients: [{ id: 36, count: 4 }], name: '作業台 (木材4)' },
+    { result: 13, count: 1, ingredients: [{ id: 11, count: 8 }], name: 'かまど (丸石8)' },
+    { result: 16, count: 4, ingredients: [{ id: 22, count: 1 }, { id: 101, count: 1 }], name: 'たいまつ (棒1 + 石炭1)' },
+    
+    { result: 101, count: 1, ingredients: [{ id: 14, count: 1 }], name: '石炭 (石炭鉱石1)' },
+    { result: 102, count: 1, ingredients: [{ id: 18, count: 1 }, { id: 101, count: 1 }], name: '鉄インゴット (鉄鉱石1+石炭1)' },
+    { result: 103, count: 1, ingredients: [{ id: 19, count: 1 }, { id: 101, count: 1 }], name: '金インゴット (金鉱石1+石炭1)' },
+    { result: 104, count: 1, ingredients: [{ id: 15, count: 1 }], name: 'ダイヤモンド (ダイヤ鉱石1)' },
+    { result: 105, count: 4, ingredients: [{ id: 26, count: 1 }], name: 'レッドストーン (赤石鉱石1)' },
+    { result: 106, count: 1, ingredients: [{ id: 47, count: 1 }, { id: 101, count: 1 }], name: '銅インゴット (銅鉱石1+石炭1)' },
+    { result: 107, count: 1, ingredients: [{ id: 28, count: 1 }], name: 'エメラルド (エメラルド鉱石1)' },
+    { result: 108, count: 4, ingredients: [{ id: 27, count: 1 }], name: 'ラピスラズリ (ラピス鉱石1)' },
+    { result: 110, count: 1, ingredients: [{ id: 102, count: 3 }], name: 'バケツ (鉄3)' },
+    
+    { result: 21, count: 1, ingredients: [{ id: 6, count: 1 }, { id: 101, count: 1 }], name: 'ガラス (砂1 + 石炭1)' },
+    { result: 20, count: 1, ingredients: [{ id: 2, count: 2 }, { id: 101, count: 1 }], name: 'レンガ (土2 + 石炭1)' },
+    { result: 3, count: 1, ingredients: [{ id: 11, count: 1 }, { id: 101, count: 1 }], name: '石 (丸石1 + 石炭1)' },
+
+    { result: 200, count: 1, ingredients: [{ id: 36, count: 3 }, { id: 22, count: 2 }], name: '木のツルハシ (木材3 + 棒2)' },
+    { result: 201, count: 1, ingredients: [{ id: 11, count: 3 }, { id: 22, count: 2 }], name: '石のツルハシ (丸石3 + 棒2)' },
+    { result: 202, count: 1, ingredients: [{ id: 102, count: 3 }, { id: 22, count: 2 }], name: '鉄のツルハシ (鉄3 + 棒2)' },
+    { result: 203, count: 1, ingredients: [{ id: 104, count: 3 }, { id: 22, count: 2 }], name: 'ダイヤのツルハシ (ダイヤ3 + 棒2)' },
+    
+    { result: 210, count: 1, ingredients: [{ id: 36, count: 2 }, { id: 22, count: 1 }], name: '木の剣 (木材2 + 棒1)' },
+    { result: 211, count: 1, ingredients: [{ id: 11, count: 2 }, { id: 22, count: 1 }], name: '石の剣 (丸石2 + 棒1)' },
+    { result: 212, count: 1, ingredients: [{ id: 102, count: 2 }, { id: 22, count: 1 }], name: '鉄の剣 (鉄2 + 棒1)' },
+    { result: 213, count: 1, ingredients: [{ id: 104, count: 2 }, { id: 22, count: 1 }], name: 'ダイヤの剣 (ダイヤ2 + 棒1)' },
+
+    { result: 220, count: 1, ingredients: [{ id: 36, count: 3 }, { id: 22, count: 2 }], name: '木の斧 (木材3 + 棒2)' },
+    { result: 221, count: 1, ingredients: [{ id: 11, count: 3 }, { id: 22, count: 2 }], name: '石の斧 (丸石3 + 棒2)' },
+    { result: 222, count: 1, ingredients: [{ id: 102, count: 3 }, { id: 22, count: 2 }], name: '鉄の斧 (鉄3 + 棒2)' },
+    { result: 223, count: 1, ingredients: [{ id: 104, count: 3 }, { id: 22, count: 2 }], name: 'ダイヤの斧 (ダイヤ3 + 棒2)' },
+
+    { result: 230, count: 1, ingredients: [{ id: 36, count: 1 }, { id: 22, count: 2 }], name: '木のシャベル (木材1 + 棒2)' },
+    { result: 231, count: 1, ingredients: [{ id: 11, count: 1 }, { id: 22, count: 2 }], name: '石のシャベル (丸石1 + 棒2)' },
+    { result: 232, count: 1, ingredients: [{ id: 102, count: 1 }, { id: 22, count: 2 }], name: '鉄のシャベル (鉄1 + 棒2)' },
+
+    { result: 30, count: 4, ingredients: [{ id: 3, count: 4 }], name: '石レンガ (石4)' },
+    { result: 25, count: 1, ingredients: [{ id: 6, count: 4 }], name: '砂岩 (砂4)' },
+    { result: 31, count: 1, ingredients: [{ id: 6, count: 4 }, { id: 105, count: 5 }], name: 'TNT (砂4 + 赤石5)' },
+    { result: 32, count: 1, ingredients: [{ id: 36, count: 6 }, { id: 22, count: 3 }], name: '本棚 (木材6 + 棒3)' }
+];
+
+// ゲームモードグローバル
+window.selectedMode = 'survival';
+window.selectGameMode = function(mode) {
+    window.selectedMode = mode;
+    document.getElementById('gm-survival-btn').classList.toggle('active', mode === 'survival');
+    document.getElementById('gm-creative-btn').classList.toggle('active', mode === 'creative');
+};
+
+function getBlockTx(id, side=false) {
+    const c = document.createElement('canvas'); c.width=16; c.height=16;
+    const ctx = c.getContext('2d');
+    let b = BLOCKS[id];
+    let baseColor = b.c;
+    if(id===1 && side) baseColor = BLOCKS[2].c;
+    ctx.fillStyle = baseColor; ctx.fillRect(0,0,16,16);
+
+    for(let i=0; i<50; i++){
+        ctx.fillStyle = `rgba(0,0,0,${Math.random()*0.15})`;
+        ctx.fillRect(Math.floor(Math.random()*16), Math.floor(Math.random()*16), 1, 1);
+        ctx.fillStyle = `rgba(255,255,255,${Math.random()*0.15})`;
+        ctx.fillRect(Math.floor(Math.random()*16), Math.floor(Math.random()*16), 1, 1);
+    }
+    
+    if(id===1){
+        if(side) {
+            ctx.fillStyle = BLOCKS[1].c; ctx.fillRect(0,0,16,4);
+            for(let x=0; x<16; x+=2) ctx.fillRect(x,4,1,Math.floor(Math.random()*3));
+        } else {
+            ctx.fillStyle = '#4d8a22'; ctx.fillRect(0,0,16,16);
+            for(let i=0; i<30; i++) { ctx.fillStyle = 'rgba(0,0,0,0.1)'; ctx.fillRect(Math.random()*16, Math.random()*16, 1, 1); }
+        }
+    } else if(b.pattern === 'plank') {
+        ctx.fillStyle = 'rgba(0,0,0,0.2)'; for(let y=4; y<16; y+=4) ctx.fillRect(0,y,16,1);
+        for(let x=0; x<16; x+=8) ctx.fillRect(x, 0, 1, 16);
+    } else if(b.pattern === 'ore') {
+        ctx.fillStyle = b.oc;
+        for(let i=0; i<6; i++) {
+            let ox = 2+Math.floor(Math.random()*11); let oy = 2+Math.floor(Math.random()*11);
+            ctx.fillRect(ox, oy, 2, 2); ctx.fillRect(ox+1, oy+1, 1, 1);
+        }
+    } else if(b.pattern === 'brick') {
+        ctx.fillStyle = 'rgba(255,255,255,0.4)';
+        if(id===30 || id===39) ctx.fillStyle = 'rgba(0,0,0,0.5)'; 
+        for(let y=3; y<16; y+=4) ctx.fillRect(0,y,16,1);
+        for(let y=0; y<16; y+=4) {
+            let offset = (y/4)%2===0 ? 0 : 4;
+            for(let x=offset; x<16; x+=8) ctx.fillRect(x, y, 1, 3);
+        }
+    } else if(b.pattern === 'glass') {
+        ctx.clearRect(0,0,16,16);
+        ctx.fillStyle = 'rgba(195, 227, 232, 0.3)'; ctx.fillRect(0,0,16,16);
+        ctx.fillStyle = 'rgba(255,255,255,0.8)';
+        ctx.fillRect(0,0,16,2); ctx.fillRect(0,0,2,16); ctx.fillRect(14,0,2,16); ctx.fillRect(0,14,16,2);
+        ctx.fillRect(3,3,3,1); ctx.fillRect(3,4,1,2);
+    } else if(id===16) {
+        ctx.fillStyle = '#5b422d'; ctx.fillRect(6,6,4,10);
+        ctx.fillStyle = '#ff3300'; ctx.fillRect(5,2,6,4);
+        ctx.fillStyle = '#ffcc00'; ctx.fillRect(6,3,4,2);
+    } else if(b.pattern === 'tnt') {
+        ctx.fillStyle = '#fff'; ctx.fillRect(0,4,16,8); ctx.fillStyle = '#000'; ctx.font = 'bold 6px sans-serif'; ctx.fillText('TNT', 0, 11);
+    } else if(b.pattern === 'shelf') {
+        ctx.fillStyle = '#000'; ctx.fillRect(0,4,16,1); ctx.fillRect(0,10,16,1);
+        ctx.fillStyle = '#aa0000'; ctx.fillRect(2,1,2,3); ctx.fillStyle = '#00aa00'; ctx.fillRect(6,5,2,5);
+    } else if(b.pattern === 'farmland') {
+        ctx.fillStyle = '#3a251b'; ctx.fillRect(0,0,16,16);
+        ctx.fillStyle = '#1c100a'; for(let x=2; x<16; x+=4) ctx.fillRect(x,0,2,16);
+    } else if(b.pattern === 'wheat') {
+        ctx.clearRect(0,0,16,16);
+        ctx.fillStyle = '#d1b954';
+        for(let x=2; x<16; x+=4) { ctx.fillRect(x, 2, 2, 14); ctx.fillStyle = '#a68f32'; ctx.fillRect(x-1, 4, 4, 2); ctx.fillStyle = '#d1b954'; }
+    } else if (id===24) {
+        ctx.fillStyle = '#ffaa00';
+        for(let i=0; i<20; i++) ctx.fillRect(Math.floor(Math.random()*16), Math.floor(Math.random()*16), 2, 2);
+    } else if (id===60) {
+        ctx.clearRect(0,0,16,16);
+        ctx.fillStyle = 'rgba(138, 43, 226, 0.4)'; ctx.fillRect(0,0,16,16);
+        ctx.fillStyle = 'rgba(186, 85, 211, 0.8)';
+        for(let i=0; i<15; i++) { ctx.fillRect(Math.random()*16, Math.random()*16, 2, 2); }
+    } else if (b.item) {
+        ctx.clearRect(0,0,16,16);
+        if(b.pattern === 'stick') { ctx.fillStyle = '#8b5a2b'; ctx.fillRect(10,2,4,4); ctx.fillRect(6,6,4,4); ctx.fillRect(2,10,4,4); }
+        else if(b.pattern === 'pick') { 
+            ctx.fillStyle = '#8b5a2b'; ctx.fillRect(2,10,4,4); ctx.fillRect(6,6,4,4); 
+            ctx.fillStyle = b.c; ctx.fillRect(8,4,6,2); ctx.fillRect(12,6,2,4); ctx.fillRect(10,2,4,4);
+        }
+        else if(b.pattern === 'sword') {
+            ctx.fillStyle = '#8b5a2b'; ctx.fillRect(2,12,2,2); ctx.fillStyle = '#555'; ctx.fillRect(4,10,4,2);
+            ctx.fillStyle = b.c; ctx.fillRect(6,4,6,6); ctx.fillRect(10,2,4,4);
+        }
+        else if(b.pattern === 'axe') {
+            ctx.fillStyle = '#8b5a2b'; ctx.fillRect(2,10,4,4); ctx.fillRect(6,6,4,4);
+            ctx.fillStyle = b.c; ctx.fillRect(8,4,6,4); ctx.fillRect(10,2,4,4);
+        }
+
+        else if(b.pattern === 'bucket') { ctx.fillStyle = '#aaa'; ctx.fillRect(4,8,8,6); ctx.fillRect(2,6,2,4); ctx.fillRect(12,6,2,4); }
+        else if(b.pattern === 'bucket_water') { ctx.fillStyle = '#aaa'; ctx.fillRect(4,8,8,6); ctx.fillRect(2,6,2,4); ctx.fillRect(12,6,2,4); ctx.fillStyle = '#1c4fad'; ctx.fillRect(4,6,8,2); }
+        else if(b.pattern === 'bucket_lava') { ctx.fillStyle = '#aaa'; ctx.fillRect(4,8,8,6); ctx.fillRect(2,6,2,4); ctx.fillRect(12,6,2,4); ctx.fillStyle = '#ff5500'; ctx.fillRect(4,6,8,2); }
+
+        else if(b.pattern === 'shovel') {
+            ctx.fillStyle = '#8b5a2b'; ctx.fillRect(2,10,4,4); ctx.fillRect(6,6,4,4);
+            ctx.fillStyle = b.c; ctx.fillRect(10,2,4,4);
+        }
+        else if(b.pattern === 'ingot') { ctx.fillStyle = b.c; ctx.fillRect(4,6,8,4); ctx.fillStyle='rgba(255,255,255,0.4)'; ctx.fillRect(5,7,6,1); }
+        else if(b.pattern === 'gem') { ctx.fillStyle = b.c; ctx.fillRect(6,2,4,4); ctx.fillRect(4,6,8,4); ctx.fillRect(6,10,4,4); }
+        else if(b.pattern === 'dust') { ctx.fillStyle = b.c; ctx.fillRect(6,6,4,4); ctx.fillRect(4,8,2,2); ctx.fillRect(10,4,2,2); }
+        else if(b.pattern === 'seeds') { ctx.fillStyle = b.c; ctx.fillRect(6,6,2,2); ctx.fillRect(4,10,2,2); ctx.fillRect(10,8,2,2); }
+    }
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+    if(id === 16) {
+        ctx.fillRect(6, 6, 4, 1); ctx.fillRect(6, 15, 4, 1); ctx.fillRect(6, 6, 1, 10); ctx.fillRect(9, 6, 1, 10);
+    } else if (b.item) {
+        // borderなし
+    } else {
+        ctx.fillRect(0, 0, 16, 1); ctx.fillRect(0, 15, 16, 1); ctx.fillRect(0, 0, 1, 16); ctx.fillRect(15, 0, 1, 16);
+    }
+
+    return c;
+}
+
+// ----------------- IndexedDB ワールドデータ管理 -----------------
+const DB_NAME = "WeCraftRealmDB_V6";
+const DB_VERSION = 1;
+let dbInstance = null;
+
+function initIndexedDB(callback) {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = function(e) {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains("chunks")) {
+            db.createObjectStore("chunks");
+        }
+        if (!db.objectStoreNames.contains("player")) {
+            db.createObjectStore("player");
+        }
+    };
+    request.onsuccess = function(e) {
+        dbInstance = e.target.result;
+        if (callback) callback();
+    };
+    request.onerror = function(e) {
+        console.error("IndexedDB initialization failed.", e);
+        if (callback) callback();
+    };
+}
+
+function saveChunkToDB(key, data) {
+    if (!dbInstance) return;
+    const tx = dbInstance.transaction("chunks", "readwrite");
+    tx.objectStore("chunks").put(Array.from(data), key);
+}
+
+function loadChunkFromDB(key, callback) {
+    if (!dbInstance) { callback(null); return; }
+    const tx = dbInstance.transaction("chunks", "readonly");
+    const request = tx.objectStore("chunks").get(key);
+    request.onsuccess = function(e) {
+        if (e.target.result) {
+            callback(new Uint8Array(e.target.result));
+        } else {
+            callback(null);
+        }
+    };
+    request.onerror = function() {
+        callback(null);
+    };
+}
+
+class MinecraftEngine {
+    constructor() {
+        this.world = new Map();
+        this.meshes = new Map();
+        this.torches = new Map();
+        this.dimension = 'overworld'; 
+        this.portalCooldown = 0;
+
+        this.baseGeo = new THREE.BoxGeometry(1, 1, 1);
+        this.fluidGeo = new THREE.BoxGeometry(1, 0.85, 1);
+        this.fluidGeo.translate(0, -0.075, 0);
+        this.waterTxs = [];
+        this.magmaTxs = [];
+
+        this.hotbarIds = [1, 2, 3, 7, 36, 11, 200, 16]; 
+        this.gameMode = window.selectedMode; 
+        
+        this.invCounts = {};
+        Object.keys(BLOCKS).forEach(id => {
+            this.invCounts[id] = (this.gameMode === 'creative') ? Infinity : 0;
+        });
+
+        this.isMining = false;
+        this.miningTargetStr = null;
+        this.miningProgress = 0;
+        this.miningPos = null;
+
+        this.isPvpMode = document.getElementById('pvp-mode-chk').checked;
+        this.alwaysDay = document.getElementById('always-day-chk').checked;
+        this.allowSpawnEnemies = document.getElementById('spawn-enemies-chk').checked;
+        this.renderDist = parseInt(document.getElementById('chunk-range').value);
+
+        let startX = 8, startZ = 8, spawnH = 45;
+        if (window.pendingSpawn) {
+            startX = window.pendingSpawn.px;
+            spawnH = window.pendingSpawn.py - 2;
+            this.dimension = window.pendingSpawn.dim || 'overworld';
+            window.pendingSpawn = null;
+        } else {
+            spawnH = Math.floor(this.getH(startX, startZ));
+        }
+        
+        this.p = { 
+            pos: new THREE.Vector3(startX, spawnH + 2, startZ), 
+            vel: new THREE.Vector3(), 
+            slot: 0, 
+            hp: 20, 
+            maxHp: 20, 
+            food: 20, 
+            damageTimer: 0, 
+            dying: false, 
+            dyingTimer: 0,
+            speedMultiplier: 1.0 
+        };
+        this.keys = {}; this.isReady = false; this.uiOpen = false; this.chatOpen = false;
+        this.wKeyTimer = 0;
+        this.foodTimer = 0;
+        this.attackCooldownTimer = 0.35;
+
+        this.cameraMode = 0;
+        this.particles = [];
+
+        this.initThree();
+        this.initMats();
+        this.initLocalPlayer();
+        this.animate();
+        this.updateHUD();
+
+        // プレイヤーの初期ステータス復元
+        if (dbInstance) {
+            const tx = dbInstance.transaction("player", "readonly");
+            const req = tx.objectStore("player").get("local_p");
+            req.onsuccess = (e) => {
+                const data = e.target.result;
+                if (data) {
+                    this.p.pos.set(data.x, data.y, data.z);
+                    this.dimension = data.dim || 'overworld';
+                    this.hotbarIds = data.hotbar || this.hotbarIds;
+                    if (data.inv) {
+                        Object.keys(data.inv).forEach(k => {
+                            this.invCounts[k] = (this.gameMode === 'creative') ? Infinity : data.inv[k];
+                        });
+                    }
+                    this.updateHUD();
+                }
+            };
+        }
+
+        // 定期自動保存 (5秒おき)
+        setInterval(() => {
+            if (dbInstance) {
+                const tx = dbInstance.transaction("player", "readwrite");
+                tx.objectStore("player").put({
+                    x: this.p.pos.x,
+                    y: this.p.pos.y,
+                    z: this.p.pos.z,
+                    dim: this.dimension,
+                    hotbar: this.hotbarIds,
+                    inv: this.invCounts
+                }, "local_p");
+            }
+        }, 5000);
+    }
+
+    initThree() {
+        this.scene = new THREE.Scene();
+        if (this.dimension === 'nether') {
+            this.scene.background = new THREE.Color(0x180505);
+            this.scene.fog = new THREE.FogExp2(0x180505, 0.035);
+        } else {
+            this.scene.background = new THREE.Color(0x87CEEB);
+            this.scene.fog = new THREE.FogExp2(0x87CEEB, 0.015);
+        }
+
+        this.camera = new THREE.PerspectiveCamera(70, window.innerWidth/window.innerHeight, 0.1, 500);
+        this.camera.rotation.order = 'YXZ';
+
+        this.renderer = new THREE.WebGLRenderer({ antialias: false });
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.BasicShadowMap;
+        document.body.appendChild(this.renderer.domElement);
+
+        if (this.dimension === 'nether') {
+            this.ambientLight = new THREE.AmbientLight(0xff5555, 0.6);
+        } else {
+            this.ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+        }
+        this.scene.add(this.ambientLight);
+
+        this.sun = new THREE.DirectionalLight(0xffeedd, 0.8);
+        this.sun.castShadow = true;
+        
+        const d = 60;
+        this.sun.shadow.camera.left = -d; this.sun.shadow.camera.right = d;
+        this.sun.shadow.camera.top = d; this.sun.shadow.camera.bottom = -d;
+        this.sun.shadow.camera.near = 0.5; this.sun.shadow.camera.far = 150;
+        this.sun.shadow.bias = -0.001; 
+        this.sun.shadow.mapSize.width = 1024; this.sun.shadow.mapSize.height = 1024;
+        
+        this.scene.add(this.sun); this.scene.add(this.sun.target);
+
+        this.playerLight = new THREE.PointLight(0xffeedd, 0.3, 5);
+        this.scene.add(this.playerLight);
+
+        const edgeGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.002, 1.002, 1.002));
+        const edgeMat = new THREE.LineBasicMaterial({ color: 0x000000, linewidth: 1, transparent: true, opacity: 0.6 });
+        this.sel = new THREE.LineSegments(edgeGeo, edgeMat);
+        this.scene.add(this.sel);
+    }
+
+    initMats() {
+        this.mats = {}; this.previews = {};
+        for(let id in BLOCKS){
+            const n = Number(id);
+            let actualId = n;
+            if ([51, 52, 53].includes(n)) actualId = 5;
+            if ([241, 242, 243].includes(n)) actualId = 24;
+            
+            const cvs = getBlockTx(actualId, n===1);
+            if(!BLOCKS[n].hide) this.previews[id] = cvs.toDataURL();
+
+            if(!BLOCKS[id].item) {
+                if(n===1){
+                    const side = this.loadTx(getBlockTx(1, true));
+                    const top = this.loadTx(getBlockTx(1, false));
+                    const bot = this.loadTx(getBlockTx(2, false));
+                    this.mats[id] = [side,side,top,bot,side,side].map(tx=>new THREE.MeshLambertMaterial({map:tx}));
+                } else {
+                    const tx = this.loadTx(cvs);
+                    if (actualId === 5 || actualId === 24) {
+                        tx.wrapS = THREE.RepeatWrapping;
+                        tx.wrapT = THREE.RepeatWrapping;
+                        if(actualId === 5) this.waterTxs.push(tx);
+                        if(actualId === 24) this.magmaTxs.push(tx);
+                    }
+                    this.mats[id] = new THREE.MeshLambertMaterial({
+                        map:tx, transparent:BLOCKS[id].tr, opacity:BLOCKS[id].op||1, alphaTest: BLOCKS[id].tr ? 0.1 : 0
+                    });
+                }
+            }
+        }
+    }
+
+    initLocalPlayer() {
+        this.localPlayerMesh = createSteveGraphic();
+        this.localPlayerMesh.visible = false;
+        this.scene.add(this.localPlayerMesh);
+    }
+
+    loadTx(cvs) { const t=new THREE.CanvasTexture(cvs); t.magFilter=t.minFilter=THREE.NearestFilter; return t; }
+
+    getH(x, z) {
+        if(this.isPvpMode) {
+            const r = Math.sqrt(x*x + z*z);
+            if (r < 24) return 35; // バトルプラットフォーム (平坦)
+            if (r >= 24 && r < 30) {
+                return 35 + Math.floor(r - 24) * 2; // 階段状の観客席
+            }
+            return 55; // 巨大な円形コロシアム外壁
+        }
+
+        if (this.dimension === 'nether') {
+            let n1 = Math.sin(x * 0.02 + SEED) * Math.cos(z * 0.02 + SEED);
+            let n2 = Math.sin((x + z) * 0.04) * Math.cos((x - z) * 0.04);
+            return 25 + n1 * 10 + n2 * 5;
+        }
+
+        let n1 = Math.sin(x*0.008 + SEED) * Math.cos(z*0.008 + SEED);
+        let n2 = Math.sin((x+z)*0.015 - SEED) * Math.cos((x-z)*0.015 + SEED);
+        let n3 = Math.sin(x*0.05 + SEED*2) * Math.cos(z*0.05 + Math.sin(x*0.02));
+        
+        let base = 45 + n1 * 15 + n2 * 15;
+        
+        if (Math.abs(n2) < 0.2) {
+            base = Math.floor(base / 4) * 4;
+        }
+
+        if (n1 > 0.4) {
+            base += Math.pow((n1 - 0.4) * 4, 3) * 25; 
+        }
+
+        if (n1 < -0.6) {
+            base -= Math.pow((Math.abs(n1) - 0.6) * 5, 2) * 15;
+        }
+        
+        base += n3 * 4;
+        return Math.max(5, Math.min(WORLD_H - 15, base));
+    }
+
+    genC(cx, cz) {
+        const k = `${cx},${cz}`; if(this.world.has(k)) return;
+
+        // まずIndexedDBからのデータ復元を試みる
+        loadChunkFromDB(k, (savedData) => {
+            if (savedData) {
+                this.world.set(k, savedData);
+                this.remesh(cx, cz);
+            } else {
+                // 新規生成
+                const d = new Uint8Array(16*16*WORLD_H);
+
+                if (this.dimension === 'nether') {
+                    for (let x = 0; x < 16; x++) {
+                        for (let z = 0; z < 16; z++) {
+                            const wx = cx * 16 + x, wz = cz * 16 + z;
+                            const h = Math.floor(this.getH(wx, wz));
+
+                            for (let y = 0; y < WORLD_H; y++) {
+                                let id = 0;
+                                if (y === 0 || y === WORLD_H - 1) {
+                                    id = 9; 
+                                } else if (y >= WORLD_H - 8) {
+                                    id = 43; 
+                                } else if (y <= h) {
+                                    let r = Math.random();
+                                    if (r < 0.15) id = 45; 
+                                    else id = 43; 
+                                } else {
+                                    if (y < 16) {
+                                        id = 24; 
+                                    } else {
+                                        let glowNoise = Math.sin(wx * 0.1) * Math.cos(y * 0.1) * Math.sin(wz * 0.1);
+                                        if (y > 65 && glowNoise > 0.6) {
+                                            id = 44; 
+                                        } else if (y > 55 && glowNoise > 0.45) {
+                                            id = 43; 
+                                        }
+                                    }
+                                }
+                                d[(y << 8) | (z << 4) | x] = id;
+                            }
+                        }
+                    }
+                } else {
+                    for(let x=0; x<16; x++) {
+                        for(let z=0; z<16; z++) {
+                            const wx = cx*16 + x, wz = cz*16 + z;
+                            const h = Math.floor(this.getH(wx, wz));
+
+                            // PVP闘技場の構造物レンダリング
+                            if (this.isPvpMode) {
+                                const r = Math.sqrt(wx*wx + wz*wz);
+                                for(let y=0; y<WORLD_H; y++) {
+                                    let id = 0;
+                                    if (y === 0) {
+                                        id = 9;
+                                    } else if (y <= h) {
+                                        if (r < 24) {
+                                            id = (y === h) ? 30 : 3; 
+                                        } else if (r >= 24 && r < 30) {
+                                            id = 11; 
+                                        } else {
+                                            id = 29; 
+                                        }
+                                    }
+                                    
+                                    // 柱などの立体物配置
+                                    if (r < 22 && y > 35 && y < 42) {
+                                        if ((Math.abs(wx) === 10 && Math.abs(wz) === 10) || (Math.abs(wx) === 0 && Math.abs(wz) === 12) || (Math.abs(wx) === 12 && Math.abs(wz) === 0)) {
+                                            id = (y === 41) ? 44 : 30; 
+                                        }
+                                    }
+                                    d[(y<<8)|(z<<4)|x] = id;
+                                }
+                                continue;
+                            }
+
+                            const treeNoise = Math.sin(wx*0.05 + SEED) * Math.cos(wz*0.05 + SEED);
+
+                            for(let y=0; y<WORLD_H; y++) {
+                                let id = 0;
+                                let isSolid = false;
+                                let isSurface = false;
+                                let isSubSurface = false;
+
+                                if (y <= h) {
+                                    isSolid = true;
+                                    if (y === h) isSurface = true;
+                                    else if (y > h - 4) isSubSurface = true;
+                                }
+
+                                if(!this.isPvpMode) {
+                                    let n3d1 = Math.sin(wx*0.03)*Math.cos(y*0.04)*Math.sin(wz*0.03);
+                                    let n3d2 = Math.sin((wx+y)*0.05)*Math.cos((wz-y)*0.05);
+                                    let density = n3d1 + n3d2*0.5;
+
+                                    if (y > h + 10 && density > 0.7) {
+                                        isSolid = true;
+                                        if (density < 0.75) isSurface = true;
+                                        else if (density < 0.85) isSubSurface = true;
+                                    }
+
+                                    let caveDensity = (Math.sin(wx*0.05)*Math.cos(y*0.04) + Math.sin(y*0.05)*Math.cos(wz*0.04) + Math.sin(wz*0.05)*Math.cos(wx*0.05));
+                                    if (y > 5 && caveDensity > 0.8) {
+                                        isSolid = false; 
+                                    }
+                                    if (y > 5 && Math.abs(Math.sin(wx*0.08 + y*0.05) * Math.cos(wz*0.08 - y*0.05)) < 0.1) {
+                                        isSolid = false; 
+                                    }
+                                }
+
+                                if (y === 0) isSolid = true;
+
+                                if (isSolid) {
+                                    if (y === 0) {
+                                        id = 9;
+                                    } else if (isSurface) {
+                                        if (y < 45) id = 6; 
+                                        else if (y > 80) id = 4; 
+                                        else id = 1; 
+                                    } else if (isSubSurface) {
+                                        id = (y < 45) ? 6 : 2; 
+                                    } else {
+                                        id = (y < 20) ? 39 : 3; 
+                                        
+                                        if (Math.random() < 0.05 && y > 20) {
+                                            let r = Math.random();
+                                            if(r < 0.3) id = 40; else if(r < 0.6) id = 41; else id = 42; 
+                                        }
+                                        if (Math.random() < 0.07) {
+                                            if(y < 12 && Math.random() < 0.15) id = 15; 
+                                            else if(y < 25 && Math.random() < 0.2) id = 19; 
+                                            else if(y < 45 && Math.random() < 0.3) id = 18; 
+                                            else if(y < 35 && Math.random() < 0.1) id = 26; 
+                                            else if(y < 35 && Math.random() < 0.1) id = 27; 
+                                            else if(y < 50 && Math.random() < 0.15) id = 47; 
+                                            else id = 14; 
+                                        } else if (Math.random() < 0.04) id = 17; 
+                                    }
+                                } else {
+                                    if (y < 12) {
+                                        id = 24; 
+                                    } else if (y <= 43) { 
+                                        id = 5; 
+                                    }
+                                }
+                                d[(y<<8)|(z<<4)|x] = id;
+                            }
+
+                            if(!this.isPvpMode) {
+                                for(let y = WORLD_H - 1; y > 0; y--) {
+                                    if (d[(y<<8)|(z<<4)|x] === 1 && Math.random() < 0.015) {
+                                        let treeH = 4 + Math.floor(Math.random()*4);
+                                        let logId = 7; 
+                                        if(treeNoise > 0.3) logId = 34; 
+                                        else if(treeNoise < -0.3) logId = 33; 
+
+                                        for(let i=1; i<=treeH; i++) if(y+i < WORLD_H) d[((y+i)<<8)|(z<<4)|x] = logId;
+                                        for(let lx=-2; lx<=2; lx++) {
+                                            for(let lz=-2; lz<=2; lz++) {
+                                                for(let ly=treeH-2; ly<=treeH+1; ly++) {
+                                                    if(Math.abs(lx)+Math.abs(lz) <= 3 && y+ly < WORLD_H) {
+                                                        if(lx===0 && lz===0 && ly<=treeH) continue;
+                                                        let nx = x + lx; let nz = z + lz;
+                                                        if(nx >= 0 && nx < 16 && nz >= 0 && nz < 16) {
+                                                            let idx = ((y+ly)<<8)|(nz<<4)|nx;
+                                                            if(idx >= 0 && idx < d.length && d[idx] === 0) d[idx] = 8;
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        break; 
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                this.world.set(k, d); this.remesh(cx, cz);
+                saveChunkToDB(k, d); // データベースへ保存
+            }
+        });
+    }
+
+    getV(x,y,z){ 
+        const cx=Math.floor(x/16), cz=Math.floor(z/16); const c=this.world.get(`${cx},${cz}`);
+        return (c && y>=0 && y<WORLD_H)?c[(Math.floor(y)<<8)|((Math.floor(z)&15)<<4)|(Math.floor(x)&15)]:0;
+    }
+
+    setV(x,y,z,id, sync=true){ 
+        const cx=Math.floor(x/16), cz=Math.floor(z/16); const c=this.world.get(`${cx},${cz}`);
+        if(c){ 
+            c[(Math.floor(y)<<8)|((Math.floor(z)&15)<<4)|(Math.floor(x)&15)]=id; 
+            this.remesh(cx,cz); 
+            if(sync && window.syncBlockChange) window.syncBlockChange(x, y, z, id);
+            
+            // ローカルで変更したチャンクをIndexedDBに上書き保存
+            saveChunkToDB(`${cx},${cz}`, c);
+
+            if (id === 29) {
+                checkAndCreatePortal(this, x, y, z);
+            } else if (id === 0) {
+                checkAndDestroyPortal(this, x, y, z);
+            }
+        }
+    }
+
+    remesh(cx,cz){
+        const k=`${cx},${cz}`; if(this.meshes.has(k)) this.meshes.get(k).forEach(m=>this.scene.remove(m));
+        const data=this.world.get(k), g=[];
+        if(!data) return;
+
+        for(let id in BLOCKS){
+            const nid = Number(id); 
+            if(BLOCKS[nid].item) continue;
+            const p=[];
+            for(let i=0; i<data.length; i++){ 
+                if(data[i]===nid){
+                    const y=i>>8, z=(i>>4)&15, x=i&15, wx=cx*16+x, wz=cz*16+z;
+                    const op = (nx,ny,nz)=>{ const v=this.getV(nx,ny,nz); return BLOCKS[nid].tr ? v===nid : v!==0 && !BLOCKS[v].tr; };
+                    if(op(wx+1,y,wz)&&op(wx-1,y,wz)&&op(wx,y+1,wz)&&op(wx,y-1,wz)&&op(wx,y,wz+1)&&op(wx,y,wz-1))continue;
+                    p.push([wx,y,wz]);
+                }
+            }
+            if(p.length>0){
+                let isFluid = [5,51,52,53,24,241,242,243].includes(nid);
+                const im = new THREE.InstancedMesh(isFluid ? this.fluidGeo : this.baseGeo, this.mats[id], p.length);
+
+                const m4=new THREE.Matrix4(); 
+                p.forEach((pt,idx)=>{ m4.setPosition(pt[0],pt[1],pt[2]); im.setMatrixAt(idx,m4); });
+                
+                im.castShadow = (!BLOCKS[nid].tr || nid === 8 || nid === 50); 
+                im.receiveShadow = true;
+                im.computeBoundingSphere();
+                im.frustumCulled = true; 
+                
+                this.scene.add(im); g.push(im);
+            }
+        }
+        this.meshes.set(k,g);
+    }
+
+    addTorchLight(x, y, z) {
+        const tk = `${x},${y},${z}`; if(this.torches.has(tk)) return;
+        const light = new THREE.PointLight(0xffaa44, 2.5, 20);
+        light.position.set(x, y + 0.5, z); this.scene.add(light); this.torches.set(tk, light);
+    }
+
+    removeTorchLight(x, y, z) {
+        const tk = `${x},${y},${z}`;
+        if(this.torches.has(tk)) { this.scene.remove(this.torches.get(tk)); this.torches.delete(tk); }
+    }
+
+    resetMining() {
+        this.miningProgress = 0;
+        this.miningTargetStr = null;
+        this.miningPos = null;
+        document.getElementById('mining-bar-wrap').style.display = 'none';
+    }
+
+    updateMining(dt) {
+        if (!this.point || !this.isMining) {
+            this.resetMining();
+            return;
+        }
+
+        const vId = this.getV(this.point.v.x, this.point.v.y, this.point.v.z);
+        if(vId === 0 || BLOCKS[vId].fix) { 
+            this.resetMining();
+            return;
+        }
+
+        if (vId === 31) {
+            this.explodeTNT(this.point.v.x, this.point.v.y, this.point.v.z);
+            this.resetMining();
+            return;
+        }
+
+        if (this.gameMode === 'creative') {
+            this.completeBreak(this.point.v, vId, 0, null);
+            this.resetMining();
+            return;
+        }
+
+        const targetStr = `${this.point.v.x},${this.point.v.y},${this.point.v.z}`;
+        if(this.miningTargetStr !== targetStr) {
+            this.miningTargetStr = targetStr;
+            this.miningPos = this.point.v.clone();
+            this.miningProgress = 0;
+        }
+
+        let blockData = BLOCKS[vId];
+        let hardness = blockData.h || 1.0;
+        let pReq = blockData.pReq || 0; 
+
+        const equippedId = this.hotbarIds[this.p.slot];
+        const equippedTool = BLOCKS[equippedId];
+        let toolPower = 1.0; 
+
+        if(equippedTool && equippedTool.toolLevel) {
+            toolPower = equippedTool.toolLevel * 3.0; 
+        }
+
+        if(pReq > 0) {
+            if(!equippedTool || !equippedTool.toolLevel || equippedTool.toolLevel < pReq) {
+                toolPower = 0.15; 
+            }
+        }
+
+        this.miningProgress += (dt * toolPower);
+        
+        let percentage = Math.min(100, (this.miningProgress / hardness) * 100);
+        document.getElementById('mining-bar-wrap').style.display = 'block';
+        document.getElementById('mining-bar-fill').style.width = percentage + '%';
+
+        if(this.miningProgress >= hardness) {
+            this.completeBreak(this.miningPos, vId, pReq, equippedTool);
+            this.resetMining();
+        }
+    }
+
+    explodeTNT(tx, ty, tz) {
+        this.setV(tx, ty, tz, 0); 
+        const radius = 3;
+        for (let x = -radius; x <= radius; x++) {
+            for (let y = -radius; y <= radius; y++) {
+                for (let z = -radius; z <= radius; z++) {
+                    let bx = tx + x;
+                    let by = ty + y;
+                    let bz = tz + z;
+                    let dist = Math.sqrt(x*x + y*y + z*z);
+                    if (dist <= radius) {
+                        let block = this.getV(bx, by, bz);
+                        if (block !== 9 && block !== 0) { 
+                            this.setV(bx, by, bz, 0);
+                        }
+                    }
+                }
+            }
+        }
+        
+        let pDist = this.p.pos.distanceTo(new THREE.Vector3(tx, ty, tz));
+        if (pDist < 6.0 && this.gameMode !== 'creative') {
+            this.p.hp = Math.max(0, this.p.hp - Math.floor((6.0 - pDist) * 4));
+            this.p.damageTimer = 0.2;
+            let kbDir = new THREE.Vector3().copy(this.p.pos).sub(new THREE.Vector3(tx, ty, tz)).setY(0).normalize().multiplyScalar(5.5);
+            this.p.vel.add(kbDir.setY(5.0));
+            this.triggerDamageFlash();
+            this.updateHUD();
+        }
+    }
+
+    completeBreak(pos, vId, pReq, equippedTool) {
+        this.setV(pos.x, pos.y, pos.z, 0); 
+        if(vId === 16) this.removeTorchLight(pos.x, pos.y, pos.z);
+        
+        if (this.gameMode === 'survival') {
+            let canDrop = true;
+            if(pReq > 0) {
+                if(!equippedTool || !equippedTool.toolLevel || equippedTool.toolLevel < pReq) {
+                    canDrop = false; 
+                }
+            }
+
+            if(canDrop) {
+                let dropId = vId;
+                if(vId === 3 || vId === 39) dropId = 11; 
+                this.invCounts[dropId] = (this.invCounts[dropId] || 0) + 1;
+            }
+        }
+        this.updateHUD();
+    }
+
+    executePlace() {
+        if(!this.point) return;
+        const currentHotbarId = this.hotbarIds[this.p.slot];
+        if(BLOCKS[currentHotbarId] && BLOCKS[currentHotbarId].item) return; 
+
+        const hasResource = (this.gameMode === 'creative') || (this.invCounts[currentHotbarId] > 0);
+
+        if(hasResource) {
+            const n = this.point.v.clone().add(this.point.n);
+            if(this.getV(n.x, n.y, n.z) === 0){ 
+                this.setV(n.x, n.y, n.z, currentHotbarId); 
+                if(this.gameMode === 'survival') {
+                    this.invCounts[currentHotbarId]--; 
+                }
+                if(currentHotbarId === 16) this.addTorchLight(n.x, n.y, n.z);
+                this.updateHUD();
+            }
+        }
+    }
+
+    openCraftingUI() {
+        this.uiOpen = true;
+        this.isMining = false;
+        this.resetMining();
+        document.getElementById('crafting-screen').style.display = 'flex';
+        document.exitPointerLock();
+
+        const invGrid = document.getElementById('inventory-grid'); invGrid.innerHTML = '';
+        Object.keys(BLOCKS).forEach(id => {
+            const nid = Number(id); if(nid === 9 || BLOCKS[nid].hide) return; 
+            const slot = document.createElement('div');
+            
+            let countVal = this.invCounts[id];
+            if (countVal === Infinity) countVal = '∞';
+
+            slot.className = `slot`;
+            slot.innerHTML = `<img src="${this.previews[id]}"><div class="count">${countVal}</div><div class="block-name">${BLOCKS[id].n}</div>`;
+            slot.onclick = () => { this.hotbarIds[this.p.slot] = nid; this.updateHUD(); this.openCraftingUI(); };
+            invGrid.appendChild(slot);
+        });
+
+        const recipeList = document.getElementById('recipe-list'); recipeList.innerHTML = '';
+        RECIPES.forEach(recipe => {
+            const itemBox = document.createElement('div'); itemBox.className = 'recipe-item';
+            let ingredText = recipe.ingredients.map(ig => `${BLOCKS[ig.id].n}x${ig.count}`).join(', ');
+            
+            let canCraft = (this.gameMode === 'creative') || recipe.ingredients.every(ig => (this.invCounts[ig.id] || 0) >= ig.count);
+            
+            itemBox.innerHTML = `
+                <div style="display:flex; align-items:center; gap:10px; color:#fff; font-size:13px; width:100%;">
+                    <img src="${this.previews[recipe.result]}" style="width:24px; height:24px; image-rendering:pixelated;">
+                    <div style="flex-grow:1;"><b>${recipe.name}</b> <br><span style="color:#ccc; font-size:10px;">[必要] ${ingredText}</span></div>
+                </div>
+            `;
+            const btn = document.createElement('button'); btn.className = 'craft-btn'; btn.innerText = '合成'; btn.disabled = !canCraft;
+            btn.onclick = (e) => { 
+                e.stopPropagation(); 
+                if(this.gameMode === 'survival') {
+                    recipe.ingredients.forEach(ig => this.invCounts[ig.id] -= ig.count); 
+                    this.invCounts[recipe.result] = (this.invCounts[recipe.result] || 0) + recipe.count; 
+                } else {
+                    this.invCounts[recipe.result] = Infinity;
+                }
+                this.openCraftingUI(); 
+                this.updateHUD(); 
+            };
+            itemBox.appendChild(btn); recipeList.appendChild(itemBox);
+        });
+    }
+
+    closeCraftingUI() {
+        this.uiOpen = false; document.getElementById('crafting-screen').style.display = 'none'; document.body.requestPointerLock();
+    }
+
+    simulateFluids() {
+        const changes = [];
+        const cx = Math.floor(this.p.pos.x / 16);
+        const cz = Math.floor(this.p.pos.z / 16);
+        
+        for(let dx = -1; dx <= 1; dx++) {
+            for(let dz = -1; dz <= 1; dz++) {
+                const k = `${cx+dx},${cz+dz}`;
+                if(!this.world.has(k)) continue;
+                const data = this.world.get(k);
+                
+                for(let i=0; i<data.length; i++) {
+                    const id = data[i];
+                    if(id === 5 || id === 51 || id === 52 || id === 24 || id === 241 || id === 242) {
+                        const y = i>>8, z = (i>>4)&15, x = i&15;
+                        const wx = (cx+dx)*16 + x;
+                        const wz = (cz+dz)*16 + z;
+                        
+                        const isMagma = (id >= 24);
+                        const baseId = isMagma ? 24 : 5;
+                        const level = id - baseId; 
+                        
+                        if (y > 0) {
+                            const below = this.getV(wx, y-1, wz);
+                            if (below === 0) {
+                                changes.push({ x: wx, y: y-1, z: wz, id: baseId + 1 });
+                            } else if (![5,51,52,53,24,241,242,243].includes(below)) {
+                                if (level < 2) { 
+                                    const nextId = baseId + level + 1;
+                                    if(this.getV(wx+1, y, wz) === 0) changes.push({ x: wx+1, y: y, z: wz, id: nextId });
+                                    if(this.getV(wx-1, y, wz) === 0) changes.push({ x: wx-1, y: y, z: wz, id: nextId });
+                                    if(this.getV(wx, y, wz+1) === 0) changes.push({ x: wx, y: y, z: wz+1, id: nextId });
+                                    if(this.getV(wx, y, wz-1) === 0) changes.push({ x: wx, y: y, z: wz-1, id: nextId });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        
+        let changedChunks = new Set();
+        for(let c of changes) {
+            if(this.getV(c.x, c.y, c.z) === 0) {
+                const chunkX = Math.floor(c.x/16);
+                const chunkZ = Math.floor(c.z/16);
+                const d = this.world.get(`${chunkX},${chunkZ}`);
+                if(d) {
+                    d[(c.y<<8)|((c.z&15)<<4)|(c.x&15)] = c.id;
+                    changedChunks.add(`${chunkX},${chunkZ}`);
+                }
+            }
+        }
+        for(let k of changedChunks) {
+            const [x, z] = k.split(',').map(Number);
+            this.remesh(x, z);
+        }
+    }
+
+    updateChunkVisibility() {
+        const px = this.p.pos.x;
+        const pz = this.p.pos.z;
+
+        this.meshes.forEach((meshList, key) => {
+            const [cx, cz] = key.split(',').map(Number);
+            const wx = cx * 16 + 8;
+            const wz = cz * 16 + 8;
+            
+            const dx = wx - px;
+            const dz = wz - pz;
+            const dist = Math.sqrt(dx*dx + dz*dz);
+            
+            const visible = dist <= this.renderDist;
+            meshList.forEach(m => {
+                m.visible = visible;
+            });
+        });
+    }
+
+    checkCollisionAt(x, y, z) {
+        const r = 0.28; 
+        const h = 1.75; 
+        const minX = Math.floor(x - r);
+        const maxX = Math.floor(x + r);
+        const minY = Math.floor(y);
+        const maxY = Math.floor(y + h);
+        const minZ = Math.floor(z - r);
+        const maxZ = Math.floor(z + r);
+
+        for (let bx = minX; bx <= maxX; bx++) {
+            for (let by = minY; by <= maxY; by++) {
+                for (let bz = minZ; bz <= maxZ; bz++) {
+                    const v = this.getV(bx, by, bz);
+                    if (v !== 0 && BLOCKS[v] && !BLOCKS[v].tr) {
+                        return true; 
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    // ノックバックなどで壁を貫通・めり込むバグを防ぐため、ステップ（分割移動）判定に改良
+    tryMove(dx, dy, dz) {
+        let hitY = false;
+        const stepSize = 0.1; // 細かく分割
+        const maxDist = Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz));
+        const steps = Math.ceil(maxDist / stepSize);
+        
+        if (steps === 0) return !hitY;
+
+        const stepX = dx / steps;
+        const stepY = dy / steps;
+        const stepZ = dz / steps;
+
+        for (let i = 0; i < steps; i++) {
+            if (stepX !== 0) {
+                if (!this.checkCollisionAt(this.p.pos.x + stepX, this.p.pos.y, this.p.pos.z)) {
+                    this.p.pos.x += stepX;
+                } else {
+                    dx = 0;
+                }
+            }
+            if (stepY !== 0) {
+                if (!this.checkCollisionAt(this.p.pos.x, this.p.pos.y + stepY, this.p.pos.z)) {
+                    this.p.pos.y += stepY;
+                } else {
+                    hitY = true;
+                    this.p.vel.y = 0;
+                    dy = 0;
+                }
+            }
+            if (stepZ !== 0) {
+                if (!this.checkCollisionAt(this.p.pos.x, this.p.pos.y, this.p.pos.z + stepZ)) {
+                    this.p.pos.z += stepZ;
+                } else {
+                    dz = 0;
+                }
+            }
+        }
+        return !hitY;
+    }
+
+    triggerDamageFlash() {
+        const flash = document.createElement('div');
+        flash.style.position = 'fixed'; flash.style.inset = '0';
+        flash.style.background = 'rgba(255, 0, 0, 0.45)';
+        flash.style.zIndex = '999999'; flash.style.pointerEvents = 'none';
+        document.body.appendChild(flash);
+        setTimeout(() => flash.remove(), 160);
+    }
+
+    updateCamera() {
+        const headPos = new THREE.Vector3(this.p.pos.x, this.p.pos.y + 1.6, this.p.pos.z);
+        
+        if (this.cameraMode === 0) {
+            this.camera.position.copy(headPos);
+            this.localPlayerMesh.visible = false;
+        } else {
+            this.localPlayerMesh.visible = !this.p.dying; 
+            this.localPlayerMesh.position.copy(this.p.pos);
+            this.localPlayerMesh.rotation.y = this.camera.rotation.y;
+
+            const dir = new THREE.Vector3(0, 0, -1).applyEuler(this.camera.rotation);
+            const dist = 3.8;
+
+            if (this.cameraMode === 1) { 
+                const targetPos = headPos.clone().sub(dir.clone().multiplyScalar(dist));
+                this.camera.position.copy(this.clampCameraPosition(headPos, targetPos));
+            } else if (this.cameraMode === 2) { 
+                const targetPos = headPos.clone().add(dir.clone().multiplyScalar(dist));
+                this.camera.position.copy(this.clampCameraPosition(headPos, targetPos));
+                this.camera.lookAt(headPos);
+            }
+        }
+    }
+
+    clampCameraPosition(start, end) {
+        const steps = 10;
+        const result = start.clone();
+        for (let i = 1; i <= steps; i++) {
+            const t = i / steps;
+            const testPos = new THREE.Vector3().lerpVectors(start, end, t);
+            const val = this.getV(testPos.x, testPos.y, testPos.z);
+            if (val !== 0 && BLOCKS[val] && !BLOCKS[val].tr) {
+                break; 
+            }
+            result.copy(testPos);
+        }
+        return result;
+    }
+
+    createSmokeParticle(pos) {
+        const geo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
+        const mat = new THREE.MeshBasicMaterial({ color: 0xeeeeee, transparent: true, opacity: 0.8 });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.copy(pos).add(new THREE.Vector3((Math.random()-0.5)*0.6, Math.random()*0.8, (Math.random()-0.5)*0.6));
+        this.scene.add(mesh);
+        this.particles.push({
+            mesh: mesh,
+            vel: new THREE.Vector3((Math.random()-0.5)*0.6, 0.4 + Math.random()*0.6, (Math.random()-0.5)*0.6),
+            life: 0.5
+        });
+    }
+
+    changeDimension(targetDim) {
+        this.dimension = targetDim;
+        appendChatMessage(`[システム] 次元を移動中... (${targetDim === 'nether' ? 'ネザー' : '地上'})`);
+
+        this.meshes.forEach(meshList => {
+            meshList.forEach(m => this.scene.remove(m));
+        });
+        this.meshes.clear();
+        this.world.clear();
+        
+        for (let mob of this.mobs) {
+            this.scene.remove(mob.mesh);
+        }
+        this.mobs = [];
+
+        let tx = Math.floor(this.p.pos.x);
+        let tz = Math.floor(this.p.pos.z);
+        if (targetDim === 'nether') {
+            tx = Math.floor(tx / 8);
+            tz = Math.floor(tz / 8);
+        } else {
+            tx = Math.floor(tx * 8);
+            tz = Math.floor(tz * 8);
+        }
+        
+        if (Math.abs(tx) > 500) tx = 8;
+        if (Math.abs(tz) > 500) tz = 8;
+
+        let ty = 40; 
+        this.p.pos.set(tx, ty + 2, tz);
+        this.p.vel.set(0, 0, 0);
+
+        const cx = Math.floor(tx / 16), cz = Math.floor(tz / 16);
+        for(let x = cx - 1; x <= cx + 1; x++) {
+            for(let z = cz - 1; z <= cz + 1; z++) {
+                this.genC(x, z);
+            }
+        }
+
+        this.setV(tx, ty - 1, tz, 29, true);
+        this.setV(tx + 1, ty - 1, tz, 29, true);
+        this.setV(tx, ty + 3, tz, 29, true);
+        this.setV(tx + 1, ty + 3, tz, 29, true);
+        this.setV(tx - 1, ty, tz, 29, true);
+        this.setV(tx - 1, ty + 1, tz, 29, true);
+        this.setV(tx - 1, ty + 2, tz, 29, true);
+        this.setV(tx + 2, ty, tz, 29, true);
+        this.setV(tx + 2, ty + 1, tz, 29, true);
+        this.setV(tx + 2, ty + 2, tz, 29, true);
+
+        this.setV(tx, ty, tz, 60, true);
+        this.setV(tx + 1, ty, tz, 60, true);
+        this.setV(tx, ty + 1, tz, 60, true);
+        this.setV(tx + 1, ty + 1, tz, 60, true);
+        this.setV(tx, ty + 2, tz, 60, true);
+        this.setV(tx + 1, ty + 2, tz, 60, true);
+
+        this.p.pos.set(tx, ty + 0.5, tz);
+
+        if (targetDim === 'nether') {
+            this.scene.background = new THREE.Color(0x180505);
+            this.scene.fog.color = new THREE.Color(0x180505);
+            this.scene.fog.density = 0.035;
+            this.ambientLight.color.setHex(0xff5555);
+            this.ambientLight.intensity = 0.6;
+        } else {
+            this.scene.background = new THREE.Color(0x87CEEB);
+            this.scene.fog.color = new THREE.Color(0x87CEEB);
+            this.scene.fog.density = 0.015;
+            this.ambientLight.color.setHex(0xffffff);
+            this.ambientLight.intensity = 0.4;
+        }
+    }
+
+    update(dt) {
+        for(let i = this.particles.length - 1; i >= 0; i--) {
+            const pt = this.particles[i];
+            pt.life -= dt;
+            pt.mesh.position.add(pt.vel.clone().multiplyScalar(dt));
+            pt.mesh.scale.multiplyScalar(0.96);
+            pt.mesh.material.opacity = Math.max(0, pt.life / 0.5);
+            if(pt.life <= 0) {
+                this.scene.remove(pt.mesh);
+                this.particles.splice(i, 1);
+            }
+        }
+
+        if(this.uiOpen || this.chatOpen) return;
+
+        if(this.p.damageTimer > 0) {
+            this.p.damageTimer -= dt;
+            this.localPlayerMesh.traverse(child => {
+                if (child.isMesh && child.material) child.material.emissive.setHex(0xff3333);
+            });
+        } else if(!this.p.dying) {
+            this.localPlayerMesh.traverse(child => {
+                if (child.isMesh && child.material) child.material.emissive.setHex(0x000000);
+            });
+        }
+
+        if (this.p.dying) {
+            this.p.dyingTimer -= dt;
+            const progress = (1.2 - this.p.dyingTimer) / 1.2;
+            this.localPlayerMesh.rotation.z = Math.min(Math.PI / 2, progress * (Math.PI / 2));
+            this.localPlayerMesh.position.y = this.p.pos.y - progress * 0.4;
+            
+            this.localPlayerMesh.traverse(child => {
+                if (child.isMesh && child.material) {
+                    child.material.transparent = true;
+                    child.material.opacity = Math.max(0, this.p.dyingTimer / 1.2);
+                    child.material.emissive.setHex(0xff0000);
+                }
+            });
+
+            if (Math.random() < 0.4) {
+                this.createSmokeParticle(this.p.pos);
+            }
+
+            if(this.p.dyingTimer <= 0) {
+                this.p.dying = false;
+                alert('ゲームオーバー！リスポーンします。');
+                this.p.pos.set(8, Math.floor(this.getH(8, 8)) + 2, 8);
+                this.p.hp = this.p.maxHp || 20;
+                this.p.food = 20;
+                this.oxygen = 10;
+                this.p.vel.set(0,0,0);
+                this.cameraMode = 0;
+                this.localPlayerMesh.rotation.z = 0;
+                this.localPlayerMesh.traverse(child => {
+                    if (child.isMesh && child.material) {
+                        child.material.opacity = 1.0;
+                        child.material.emissive.setHex(0x000000);
+                        child.material.transparent = false;
+                    }
+                });
+            }
+            this.updateCamera();
+            return; 
+        }
+
+        if(this.p.hp <= 0 || this.p.pos.y < -10) {
+            if(!this.p.dying && this.gameMode !== 'creative') {
+                this.p.dying = true;
+                this.p.dyingTimer = 1.2;
+                this.cameraMode = 1; 
+            } else if (this.gameMode === 'creative') {
+                this.p.pos.set(8, Math.floor(this.getH(8, 8)) + 2, 8);
+                this.p.vel.set(0,0,0);
+            }
+            return;
+        }
+
+        this.p.vel.y -= 24 * dt;
+
+        let isRunning = false;
+        if(this.keys['KeyW']) {
+            this.wKeyTimer += dt;
+            if(this.wKeyTimer > 0.4) {
+                isRunning = true;
+            }
+        } else {
+            this.wKeyTimer = 0;
+        }
+
+        let speedMultiplier = isRunning ? 19.5 : 9.75; 
+        speedMultiplier *= this.p.speedMultiplier;
+
+        if (this.gameMode === 'survival') {
+            this.foodTimer += dt;
+            let foodDecreaseInterval = isRunning ? 5.0 : 15.0; 
+            if (this.foodTimer > foodDecreaseInterval) {
+                this.foodTimer = 0;
+                this.p.food = Math.max(0, this.p.food - 1);
+                if (this.p.food === 0) {
+                    this.p.hp = Math.max(0, this.p.hp - 1); 
+                }
+            }
+        }
+
+        const move = new THREE.Vector3();
+        if(this.keys['KeyW']) move.z-=1; if(this.keys['KeyS']) move.z+=1;
+        if(this.keys['KeyA']) move.x-=1; if(this.keys['KeyD']) move.x+=1;
+        if(move.length()>0){
+            move.normalize().applyAxisAngle(new THREE.Vector3(0,1,0),this.camera.rotation.y).multiplyScalar(speedMultiplier*dt);
+            this.tryMove(move.x,0,0); this.tryMove(0,0,move.z);
+        }
+        if(!this.tryMove(0, this.p.vel.y*dt, 0)) this.p.vel.y=0;
+        if(this.p.vel.y === 0 && this.keys['Space']) this.p.vel.y = 8.5;
+        
+        this.updateCamera();
+        this.playerLight.position.set(this.p.pos.x, this.p.pos.y+1.6, this.p.pos.z);
+        
+        this.sun.position.set(this.p.pos.x + 30, this.p.pos.y + 60, this.p.pos.z + 20);
+        this.sun.target.position.copy(this.p.pos);
+
+        this.waterTxs.forEach(tx => { tx.offset.y -= dt * 0.5; tx.offset.x -= dt * 0.1; });
+        this.magmaTxs.forEach(tx => { tx.offset.y -= dt * 0.2; tx.offset.x -= dt * 0.05; });
+        
+        if(!this.fluidTick) this.fluidTick = 0;
+        this.fluidTick += dt;
+        if(this.fluidTick > 0.4) {
+            this.fluidTick = 0;
+            this.simulateFluids();
+        }
+
+        if (this.isMining) {
+            this.attackCooldownTimer += dt;
+            if (this.attackCooldownTimer > 0.35) {
+                this.attackCooldownTimer = 0;
+                this.performAttack();
+            }
+        } else {
+            this.attackCooldownTimer = 0.35;
+        }
+
+        if (!this.portalCooldown) this.portalCooldown = 0;
+        if (this.portalCooldown > 0) {
+            this.portalCooldown -= dt;
+        } else {
+            let feetBlock = this.getV(this.p.pos.x, this.p.pos.y, this.p.pos.z);
+            let headBlockVal = this.getV(this.p.pos.x, this.p.pos.y + 1.6, this.p.pos.z);
+            if (feetBlock === 60 || headBlockVal === 60) {
+                this.portalCooldown = 5.0; 
+                let nextDim = (this.dimension === 'nether') ? 'overworld' : 'nether';
+                this.changeDimension(nextDim);
+            }
+        }
+
+        this.updateMining(dt);
+        this.updateHUD();
+        this.updateChunkVisibility();
+    }
+
+    performAttack() {
+        let camDir = new THREE.Vector3();
+        this.camera.getWorldDirection(camDir);
+        
+        let equippedId = this.hotbarIds[this.p.slot];
+        let dmg = 2; 
+        if (BLOCKS[equippedId] && BLOCKS[equippedId].pattern === 'sword') {
+            dmg = 4 + BLOCKS[equippedId].toolLevel * 2; 
+        }
+
+        let hitTarget = null;
+        let closestDist = 4.0;
+
+        Object.keys(remotePlayers).forEach(peerId => {
+            let rp = remotePlayers[peerId];
+            if (rp && rp.mesh && rp.dim === this.dimension) { 
+                let toUser = new THREE.Vector3().copy(rp.mesh.position).sub(this.p.pos);
+                let dist = toUser.length();
+                if (dist < closestDist) {
+                    let angle = camDir.angleTo(toUser);
+                    if (angle < 0.6) { 
+                        closestDist = dist;
+                        hitTarget = { type: 'player', id: peerId };
+                    }
+                }
+            }
+        });
+
+        if (!hitTarget) {
+            for (let i = this.mobs.length - 1; i >= 0; i--) {
+                let mob = this.mobs[i];
+                if(mob.dying) continue;
+                let toMob = new THREE.Vector3().copy(mob.pos).sub(this.p.pos);
+                let dist = toMob.length();
+                if (dist < closestDist) {
+                    let angle = camDir.angleTo(toMob);
+                    if (angle < 0.6) {
+                        closestDist = dist;
+                        hitTarget = { type: 'mob', index: i, obj: mob };
+                    }
+                }
+            }
+        }
+
+        if (hitTarget) {
+            if (hitTarget.type === 'player') {
+                sendRealmBroadcast({ type: 'pvp_hit', target: hitTarget.id, damage: dmg, srcPos: { x: this.p.pos.x, z: this.p.pos.z } });
+                console.log("Attack sent to", hitTarget.id, "damage:", dmg);
+            } else if (hitTarget.type === 'mob') {
+                let mob = hitTarget.obj;
+                mob.hp -= dmg;
+                mob.damageTimer = 0.2; 
+                
+                let kb = new THREE.Vector3().copy(mob.pos).sub(this.p.pos).setY(0).normalize().multiplyScalar(1.5);
+                mob.pos.add(kb);
+                mob.vel.y = 4.0;
+                
+                if (mob.hp <= 0) {
+                    mob.dying = true;
+                    mob.dyingTimer = 0.6; 
+                }
+                this.updateHUD();
+            }
+            this.resetMining(); 
+        }
+    }
+
+    animate() {
+        this.update(0.016);
+        if(this.isReady && !this.uiOpen && !this.chatOpen){ 
+            const cx=Math.floor(this.p.pos.x/16), cz=Math.floor(this.p.pos.z/16);
+            for(let x=cx-2; x<=cx+2; x++) for(let z=cz-2; z<=cz+2; z++) this.genC(x,z);
+            const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(),this.camera);
+            const ms=[]; this.meshes.forEach(l=>ms.push(...l)); const hits=ray.intersectObjects(ms);
+            if(hits.length>0 && hits[0].distance<6.0){
+                const v=hits[0].point.clone().add(hits[0].face.normal.clone().multiplyScalar(-0.5)).round();
+                this.sel.position.copy(v); this.sel.visible=true; this.point={v, n:hits[0].face.normal};
+            } else {
+                this.sel.visible=false;
+                this.point=null;
+            }
+        }
+        this.renderer.render(this.scene,this.camera); requestAnimationFrame(()=>this.animate());
+    }
+
+    updateHUD() {
+        const hp=document.getElementById('hp-row'), f=document.getElementById('food-row'), hot=document.getElementById('hotbar');
+        if(!hp || !f || !hot) return; hp.innerHTML=''; f.innerHTML=''; hot.innerHTML='';
+        
+        const heartsCount = Math.ceil(this.p.hp / 2);
+        const maxHearts = Math.ceil((this.p.maxHp || 20) / 2);
+        for(let i=0;i<maxHearts;i++){ 
+            if(i < heartsCount) hp.innerHTML+='<div class="heart"></div>'; 
+            else hp.innerHTML+='<div class="heart" style="background:#555;"></div>';
+        }
+
+        const foodCount = Math.ceil((this.p.food || 20) / 2);
+        for(let i=0;i<10;i++){
+            if(i < foodCount) f.innerHTML+='<div class="meat"></div>';
+            else f.innerHTML+='<div class="meat" style="background:#555;"></div>';
+        }
+
+        if (this.gameMode === 'creative') {
+            hp.style.opacity = '0.3';
+            f.style.opacity = '0.3';
+        } else {
+            hp.style.opacity = '1.0';
+            f.style.opacity = '1.0';
+        }
+
+        for(let i=0; i<8; i++) {
+            const hid = this.hotbarIds[i]; const activeClass = (i === this.p.slot) ? 'active' : '';
+            const slot = document.createElement('div'); slot.className = `slot ${activeClass}`;
+            
+            let countVal = this.invCounts[hid];
+            if (countVal === Infinity) countVal = '∞';
+
+            slot.innerHTML = `<img src="${this.previews[hid]}"><div class="count">${countVal}</div><div class="block-name">${BLOCKS[hid].n}</div>`;
+            slot.onclick = (e) => { e.stopPropagation(); this.p.slot = i; this.updateHUD(); }; hot.appendChild(slot);
+        }
+        
+        const activeBlock = BLOCKS[this.hotbarIds[this.p.slot]];
+        const debugEl = document.getElementById('debug');
+        if(debugEl) {
+            let countLabel = this.invCounts[this.hotbarIds[this.p.slot]];
+            if (countLabel === Infinity) countLabel = '無限';
+
+            debugEl.innerHTML = `
+                <b>座標:</b> X:${this.p.pos.x.toFixed(1)} Y:${this.p.pos.y.toFixed(1)} Z:${this.p.pos.z.toFixed(1)}<br>
+                <b>次元:</b> ${this.dimension === 'nether' ? '<span style="color:#ff3333">ネザー</span>' : '通常世界'}<br>
+                <b>モード:</b> ${this.gameMode === 'creative' ? 'クリエイティブ' : 'サバイバル'}<br>
+                <b>手元:</b> ${activeBlock.n} (${countLabel})<br>
+                <span style="color:#ffcc00"><b>[T] または [/]: チャット・コマンドを表示</b></span><br>
+                【操作】[E]: クラフト / [F5]・[V]: 視点切替
+            `;
+        }
+    }
+}
+
+// ----------------- PeerJS 16人メッシュ・サーバーレスレルムシステム -----------------
+const REALM_PREFIX = "wecraft-realm-v6-id-";
+let peer = null;
+let connections = []; 
+let remotePlayers = {}; 
+let processedMessageIds = new Set(); // 重複パケット防止
+
+let myId = '';
+let currentRealmIndex = 1;
+
+function initRealmNetwork() {
+    // 1〜16番のスロットの中から、現在誰も使用していないPeer IDを探す
+    const testId = `${REALM_PREFIX}${currentRealmIndex}`;
+    peer = new Peer(testId);
+
+    peer.on('open', (id) => {
+        myId = id;
+        document.getElementById('my-peer-id').value = id;
+        appendChatMessage(`[システム] レルムスロット #${currentRealmIndex} に接続しました。`);
+        updatePeerCountUI();
+
+        // 1〜16番の他のすべてのスロットに自動で接続を試みる
+        for (let i = 1; i <= 16; i++) {
+            if (i !== currentRealmIndex) {
+                const targetId = `${REALM_PREFIX}${i}`;
+                connectToRealmPeer(targetId);
+            }
+        }
+    });
+
+    peer.on('error', (err) => {
+        if (err.type === 'unavailable-id') {
+            // スロットが使用中の場合、次のスロットで再試行
+            if (currentRealmIndex < 16) {
+                currentRealmIndex++;
+                initRealmNetwork();
+            } else {
+                alert('レルムが満員です (最大16人)');
+            }
+        } else {
+            console.error('PeerJS Network Error:', err);
+        }
+    });
+
+    peer.on('connection', (conn) => {
+        setupConnection(conn);
+    });
+}
+
+function connectToRealmPeer(targetId) {
+    if (connections.some(c => c.peer === targetId)) return;
+    const conn = peer.connect(targetId);
+    setupConnection(conn);
+}
+
+function setupConnection(conn) {
+    if (!connections.some(c => c.peer === conn.peer)) {
+        connections.push(conn);
+    }
+    
+    conn.on('open', () => {
+        appendChatMessage(`[システム] プレイヤー ${conn.peer.replace(REALM_PREFIX, '#')} が入室しました。`);
+        updatePeerCountUI();
+
+        // 接続直後にワールド同期パケットを送る
+        if (window.gameInstance) {
+            conn.send({
+                type: 'sync_seed',
+                seed: SEED,
+                msgId: 'init-seed-' + Math.random()
+            });
+        }
+    });
+
+    conn.on('data', (data) => {
+        // メッシュ転送のための重複防止
+        if (data.msgId) {
+            if (processedMessageIds.has(data.msgId)) return;
+            processedMessageIds.add(data.msgId);
+            if (processedMessageIds.size > 500) {
+                // メモリリーク防止のため古いデータを部分的に削除
+                processedMessageIds.delete(processedMessageIds.keys().next().value);
+            }
+            // 他のすべての接続先へ転送 (リレーネットワーク)
+            relayMessage(data, conn.peer);
+        }
+
+        if (data.type === 'move') {
+            updateRemotePlayer(conn.peer, data);
+        } else if (data.type === 'block') {
+            if (window.gameInstance) {
+                window.gameInstance.setV(data.x, data.y, data.z, data.id, false);
+            }
+        } else if (data.type === 'chat') {
+            appendChatMessage(`[${conn.peer.replace(REALM_PREFIX, '#')}] ${data.text}`);
+        } else if (data.type === 'sync_seed') {
+            SEED = data.seed;
+        } else if (data.type === 'pvp_hit') {
+            if (window.gameInstance && data.target === myId) {
+                if (window.gameInstance.gameMode !== 'creative') {
+                    window.gameInstance.p.hp = Math.max(0, window.gameInstance.p.hp - data.damage);
+                    window.gameInstance.p.damageTimer = 0.2;
+                    
+                    if (data.srcPos) {
+                        let kbDir = new THREE.Vector3(window.gameInstance.p.pos.x - data.srcPos.x, 0, window.gameInstance.p.pos.z - data.srcPos.z).normalize().multiplyScalar(4.0);
+                        window.gameInstance.p.vel.add(kbDir.setY(4.5));
+                    }
+                    
+                    window.gameInstance.triggerDamageFlash();
+                    window.gameInstance.updateHUD();
+                }
+            }
+        }
+    });
+
+    conn.on('close', () => {
+        appendChatMessage(`[システム] ${conn.peer.replace(REALM_PREFIX, '#')} が退室しました。`);
+        removeRemotePlayer(conn.peer);
+        connections = connections.filter(c => c.peer !== conn.peer);
+        updatePeerCountUI();
+    });
+}
+
+function relayMessage(data, excludePeerId) {
+    connections.forEach(conn => {
+        if (conn.open && conn.peer !== excludePeerId) {
+            conn.send(data);
+        }
+    });
+}
+
+function sendRealmBroadcast(payload) {
+    if (!payload.msgId) {
+        payload.msgId = Math.random().toString(36).substring(2, 10);
+    }
+    connections.forEach(conn => {
+        if (conn.open) {
+            conn.send(payload);
+        }
+    });
+}
+
+function updatePeerCountUI() {
+    const badge = document.getElementById('peer-count-badge');
+    if (badge) {
+        const count = connections.filter(c => c.open).length + 1;
+        badge.innerText = `${count}/16`;
+    }
+}
+
+// ----------------- PeerJS P2P 互換ラッパー -----------------
+let friends = JSON.parse(localStorage.getItem('mcraft_friends') || '[]');
+function saveFriend(id) {
+    if (!friends.includes(id) && id !== myId) {
+        friends.push(id);
+        localStorage.setItem('mcraft_friends', JSON.stringify(friends));
+        renderFriends();
+    }
+}
+
+function renderFriends() {
+    const fl = document.getElementById('friend-list');
+    if(!fl) return;
+    fl.innerHTML = '';
+    if(friends.length === 0) fl.innerHTML = '<div style="color:#aaa; text-align:center; padding: 4px;">なし</div>';
+    friends.forEach(fId => {
+        const item = document.createElement('div');
+        item.className = 'friend-item';
+        item.innerHTML = `
+            <span style="font-family:monospace; color:#5fa32a; cursor:pointer;" onclick="document.getElementById('dest-peer-id').value='${fId}'">${fId}</span>
+            <span style="color:#ff2222; cursor:pointer; font-size:10px;" onclick="window.removeFriend('${fId}', event)">[削除]</span>
+        `;
+        fl.appendChild(item);
+    });
+}
+
+window.removeFriend = (id, e) => {
+    e.stopPropagation();
+    friends = friends.filter(item => item !== id);
+    localStorage.setItem('mcraft_friends', JSON.stringify(friends));
+    renderFriends();
+};
+
+window.addEventListener('DOMContentLoaded', () => {
+    renderFriends();
+    initIndexedDB(() => {
+        initRealmNetwork();
+    });
+});
+
+window.copyMyId = () => {
+    const copyText = document.getElementById("my-peer-id");
+    copyText.select();
+    document.execCommand("copy");
+    alert("あなたのIDをクリップボードにコピーしました: " + copyText.value);
+};
+
+window.connectToPeer = () => {
+    const destId = document.getElementById('dest-peer-id').value.trim();
+    if(!destId || destId === myId) return;
+    connectToRealmPeer(destId);
+};
+
+function updateRemotePlayer(peerId, data) {
+    if (!window.gameInstance) return;
+    let rPlayer = remotePlayers[peerId];
+    if (!rPlayer) {
+        const group = createSteveGraphic();
+        window.gameInstance.scene.add(group);
+        rPlayer = { mesh: group, hp: data.hp, lastHp: data.hp, dying: false, dyingTimer: 0, dim: data.dim || 'overworld' };
+        remotePlayers[peerId] = rPlayer;
+    }
+
+    if (data.hp < rPlayer.lastHp) { 
+        rPlayer.mesh.traverse(child => {
+            if (child.isMesh && child.material) child.material.emissive.setHex(0xff3333);
+        });
+        setTimeout(() => {
+            if (rPlayer && rPlayer.mesh) {
+                rPlayer.mesh.traverse(child => {
+                    if (child.isMesh && child.material) child.material.emissive.setHex(0x000000);
+                });
+            }
+        }, 200);
+    }
+    rPlayer.lastHp = data.hp;
+    rPlayer.dim = data.dim || 'overworld';
+
+    if (rPlayer.dim === window.gameInstance.dimension) {
+        rPlayer.mesh.visible = true;
+        rPlayer.mesh.position.set(data.x, data.y, data.z);
+        rPlayer.mesh.rotation.y = data.ry;
+    } else {
+        rPlayer.mesh.visible = false;
+    }
+    rPlayer.hp = data.hp;
+}
+
+function removeRemotePlayer(peerId) {
+    if (remotePlayers[peerId] && window.gameInstance) {
+        window.gameInstance.scene.remove(remotePlayers[peerId].mesh);
+        delete remotePlayers[peerId];
+    }
+}
+
+window.syncBlockChange = (x, y, z, id) => {
+    sendRealmBroadcast({ type: 'block', x, y, z, id });
+};
+
+function broadcastMyState() {
+    if (!window.gameInstance) return;
+    const p = window.gameInstance.p;
+    sendRealmBroadcast({
+        type: 'move',
+        x: p.pos.x,
+        y: p.pos.y,
+        z: p.pos.z,
+        ry: window.gameInstance.camera.rotation.y,
+        hp: p.hp,
+        slotId: window.gameInstance.hotbarIds[p.slot],
+        dim: window.gameInstance.dimension
+    });
+}
+
+function appendChatMessage(text) {
+    const log = document.getElementById('chat-log');
+    if (!log) return;
+    const entry = document.createElement('div');
+    entry.innerText = text;
+    log.appendChild(entry);
+    log.scrollTop = log.scrollHeight;
+}
+
+// ----------------- ゲームローンチ・登録 -----------------
+window.toggleMultiPanel = () => {
+    const panel = document.getElementById('multiplay-panel');
+    const settings = document.getElementById('settings-panel');
+    const mod = document.getElementById('mod-panel');
+    settings.style.display = 'none';
+    mod.style.display = 'none';
+    panel.style.display = (panel.style.display === 'block') ? 'none' : 'block';
+};
+
+window.toggleSettingsPanel = () => {
+    const panel = document.getElementById('settings-panel');
+    const multi = document.getElementById('multiplay-panel');
+    const mod = document.getElementById('mod-panel');
+    multi.style.display = 'none';
+    mod.style.display = 'none';
+    panel.style.display = (panel.style.display === 'block') ? 'none' : 'block';
+};
+
+window.toggleModPanel = () => {
+    const panel = document.getElementById('mod-panel');
+    const multi = document.getElementById('multiplay-panel');
+    const settings = document.getElementById('settings-panel');
+    multi.style.display = 'none';
+    settings.style.display = 'none';
+    panel.style.display = (panel.style.display === 'block') ? 'none' : 'block';
+};
+
+// ----------------- MOD API & 適用 -----------------
+window.modExplode = (x, y, z, radius = 3) => {
+    if (window.gameInstance) {
+        const game = window.gameInstance;
+        for (let dx = -radius; dx <= radius; dx++) {
+            for (let dy = -radius; dy <= radius; dy++) {
+                for (let dz = -radius; dz <= radius; dz++) {
+                    let bx = Math.floor(x) + dx;
+                    let by = Math.floor(y) + dy;
+                    let bz = Math.floor(z) + dz;
+                    let dist = Math.sqrt(dx*dx + dy*dy + dz*dz);
+                    if (dist <= radius) {
+                        let block = game.getV(bx, by, bz);
+                        if (block !== 9 && block !== 0) { 
+                            game.setV(bx, by, bz, 0);
+                        }
+                    }
+                }
+            }
+        }
+        let pDist = game.p.pos.distanceTo(new THREE.Vector3(x, y, z));
+        if (pDist < radius + 3.0 && game.gameMode !== 'creative') {
+            game.p.hp = Math.max(0, game.p.hp - Math.floor(((radius + 3.0) - pDist) * 4));
+            game.p.damageTimer = 0.2;
+            let kbDir = new THREE.Vector3().copy(game.p.pos).sub(new THREE.Vector3(x, y, z)).setY(0).normalize().multiplyScalar(5.5);
+            game.p.vel.add(kbDir.setY(5.0));
+            game.triggerDamageFlash();
+            game.updateHUD();
+        }
+    }
+};
+
+window.modSetSpeed = (multiplier) => {
+    if (window.gameInstance) {
+        window.gameInstance.p.speedMultiplier = multiplier;
+    }
+};
+
+window.modSetMaxHP = (maxHp) => {
+    if (window.gameInstance) {
+        window.gameInstance.p.maxHp = maxHp;
+        window.gameInstance.p.hp = Math.min(window.gameInstance.p.hp, maxHp);
+        window.gameInstance.updateHUD();
+    }
+};
+
+window.modSetHP = (hp) => {
+    if (window.gameInstance) {
+        window.gameInstance.p.hp = Math.min(hp, window.gameInstance.p.maxHp || 20);
+        window.gameInstance.updateHUD();
+    }
+};
+
+window.applyModCode = () => {
+    const code = document.getElementById('mod-code').value;
+    try {
+        const runnable = new Function('BLOCKS', 'RECIPES', 'modExplode', 'modSetSpeed', 'modSetMaxHP', 'modSetHP', 'game', code);
+        runnable(BLOCKS, RECIPES, window.modExplode, window.modSetSpeed, window.modSetMaxHP, window.modSetHP, window.gameInstance);
+        alert('MODの適用が完了しました。');
+        if (window.gameInstance) {
+            const game = window.gameInstance;
+            game.initMats();
+            game.world.forEach((_, key) => {
+                const [cx, cz] = key.split(',').map(Number);
+                game.remesh(cx, cz);
+            });
+            game.updateHUD();
+        }
+    } catch(err) {
+        alert('MODの構文エラー: ' + err.message);
+    }
+};
+
+// ----------------- ワールドデータインポート・エクスポート -----------------
+window.exportWorldData = () => {
+    if (!window.gameInstance) {
+        alert('ゲーム開始後に実行してください。');
+        return;
+    }
+    const worldMap = window.gameInstance.world;
+    const serializedWorld = {};
+    worldMap.forEach((uint8arr, key) => {
+        serializedWorld[key] = Array.from(uint8arr);
+    });
+
+    const exportObj = {
+        world: serializedWorld,
+        inv: window.gameInstance.invCounts,
+        hotbar: window.gameInstance.hotbarIds,
+        mode: window.gameInstance.gameMode,
+        px: window.gameInstance.p.pos.x,
+        py: window.gameInstance.p.pos.y,
+        pz: window.gameInstance.p.pos.z
+    };
+
+    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(exportObj));
+    const dlAnchorElem = document.createElement('a');
+    dlAnchorElem.setAttribute("href",     dataStr     );
+    dlAnchorElem.setAttribute("download", `we_craft_world_${Date.now()}.json`);
+    dlAnchorElem.click();
+};
+
+window.importWorldData = (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        try {
+            const importObj = JSON.parse(e.target.result);
+            if (!importObj.world) {
+                alert('無効なセーブデータ構造です。');
+                return;
+            }
+            
+            if (window.gameInstance) {
+                const game = window.gameInstance;
+                
+                game.meshes.forEach(meshList => {
+                    meshList.forEach(m => game.scene.remove(m));
+                });
+                game.meshes.clear();
+                game.world.clear();
+
+                for (let key in importObj.world) {
+                    game.world.set(key, new Uint8Array(importObj.world[key]));
+                    // インポートされたデータも IndexedDB に上書き保存
+                    saveChunkToDB(key, new Uint8Array(importObj.world[key]));
+                }
+
+                game.invCounts = importObj.inv || game.invCounts;
+                game.hotbarIds = importObj.hotbar || game.hotbarIds;
+                game.gameMode = importObj.mode || game.gameMode;
+                game.p.pos.set(importObj.px || 8, importObj.py || 45, importObj.pz || 8);
+
+                game.world.forEach((_, key) => {
+                    const [cx, cz] = key.split(',').map(Number);
+                    game.remesh(cx, cz);
+                });
+
+                game.updateHUD();
+                alert('ワールドデータを正常に読み込みました。');
+            } else {
+                alert('一度ゲームを新規開始した後、設定からインポートを行ってください。');
+            }
+        } catch(err) {
+            alert('ファイルの読み込みに失敗しました: ' + err.message);
+        }
+    };
+    reader.readAsText(file);
+};
+
+// ----------------- コマンド処理機能 -----------------
+function handlePlayerCommand(cmdText) {
+    const args = cmdText.slice(1).split(' ');
+    const baseCmd = args[0].toLowerCase();
+    const game = window.gameInstance;
+    if (!game) return;
+
+    if (game.gameMode !== 'creative') {
+        appendChatMessage('[エラー] コマンドはクリエイティブモード時のみ実行できます。');
+        return;
+    }
+
+    try {
+        switch(baseCmd) {
+            case 'kill':
+                const target = args[1] ? args[1].toLowerCase() : 'self';
+                if (target === 'self') {
+                    game.p.hp = 0;
+                    appendChatMessage('自殺しました。');
+                } else if (target === 'mobs') {
+                    for (let i = game.mobs.length - 1; i >= 0; i--) {
+                        game.scene.remove(game.mobs[i].mesh);
+                    }
+                    game.mobs = [];
+                    appendChatMessage('すべてのモブを除去しました。');
+                } else {
+                    sendRealmBroadcast({ type: 'pvp_hit', target: target, damage: 999 });
+                    appendChatMessage(`対象 [${target}] にキルシグナルを送りました。`);
+                }
+                break;
+
+            case 'setblock':
+                if (args.length < 4) {
+                    appendChatMessage('使用法: /setblock <x> <y> <z> <blockId>');
+                    break;
+                }
+                const bx = Math.round(parseFloat(args[1]));
+                const by = Math.round(parseFloat(args[2]));
+                const bz = Math.round(parseFloat(args[3]));
+                const bId = parseInt(args[4]) || 1;
+                game.setV(bx, by, bz, bId);
+                appendChatMessage(`ブロックを設定しました: (${bx}, ${by}, ${bz}) -> ID:${bId}`);
+                break;
+
+            case 'fill':
+                if (args.length < 8) {
+                    appendChatMessage('使用法: /fill <x1> <y1> <z1> <x2> <y2> <z2> <blockId>');
+                    break;
+                }
+                const x1 = Math.min(parseInt(args[1]), parseInt(args[4]));
+                const x2 = Math.max(parseInt(args[1]), parseInt(args[4]));
+                const y1 = Math.min(parseInt(args[2]), parseInt(args[5]));
+                const y2 = Math.max(parseInt(args[2]), parseInt(args[5]));
+                const z1 = Math.min(parseInt(args[3]), parseInt(args[6]));
+                const z2 = Math.max(parseInt(args[3]), parseInt(args[6]));
+                const fId = parseInt(args[7]) || 0;
+
+                let count = 0;
+                for (let cx = x1; cx <= x2; cx++) {
+                    for (let cy = y1; cy <= y2; cy++) {
+                        for (let cz = z1; cz <= z2; cz++) {
+                            game.setV(cx, cy, cz, fId);
+                            count++;
+                            if (count > 2000) break; 
+                        }
+                    }
+                }
+                appendChatMessage(`${count} 個のブロックを充填しました。`);
+                break;
+
+            case 'give':
+                if (args.length < 2) {
+                    appendChatMessage('使用法: /give <blockId> [amount]');
+                    break;
+                }
+                const givId = parseInt(args[1]);
+                const amount = parseInt(args[2]) || 64;
+                if (BLOCKS[givId]) {
+                    game.invCounts[givId] = (game.invCounts[givId] || 0) + amount;
+                    appendChatMessage(`${BLOCKS[givId].n} を ${amount}個 付与しました。`);
+                } else {
+                    appendChatMessage(`無効なブロックIDです。`);
+                }
+                break;
+
+            case 'effect':
+                if (args.length < 2) {
+                    appendChatMessage('使用法: /effect <speed/clear> [value]');
+                    break;
+                }
+                const effectName = args[1].toLowerCase();
+                if (effectName === 'speed') {
+                    const factor = parseFloat(args[2]) || 2.0;
+                    game.p.speedMultiplier = factor;
+                    appendChatMessage(`移動速度倍率を ${factor}倍 に設定しました。`);
+                } else if (effectName === 'clear') {
+                    game.p.speedMultiplier = 1.0;
+                    appendChatMessage('すべてのステータス効果をクリアしました。');
+                }
+                break;
+
+            case 'gamemode':
+                if (!args[1]) {
+                    appendChatMessage('使用法: /gamemode <c/s>');
+                    break;
+                }
+                const gm = args[1].toLowerCase();
+                if (gm === 'c' || gm === 'creative') {
+                    game.gameMode = 'creative';
+                    Object.keys(BLOCKS).forEach(id => game.invCounts[id] = Infinity);
+                    appendChatMessage('ゲームモードを【クリエイティブ】に変更しました。');
+                } else {
+                    game.gameMode = 'survival';
+                    Object.keys(BLOCKS).forEach(id => game.invCounts[id] = 0);
+                    appendChatMessage('ゲームモードを【サバイバル】に変更しました（インベントリクリア）。');
+                }
+                game.updateHUD();
+                break;
+
+            default:
+                appendChatMessage(`不明なコマンドです: ${baseCmd}`);
+        }
+    } catch(e) {
+        appendChatMessage(`コマンド実行エラー: ${e.message}`);
+    }
+}
+
+window.launchGame = () => {
+    document.getElementById('launch-layer').style.display = 'none';
+    document.getElementById('game-ui').style.display = 'block';
+    
+    document.getElementById('multiplay-panel').style.display = 'none';
+    document.getElementById('settings-panel').style.display = 'none';
+    document.getElementById('mod-panel').style.display = 'none';
+    
+    const game = new MinecraftEngine(); 
+    game.isReady = true;
+    window.gameInstance = game;
+
+    setInterval(broadcastMyState, 50);
+
+    window.onkeydown=e=> {
+        if (game.chatOpen) {
+            if (e.code === 'Enter') {
+                const chatInput = document.getElementById('chat-input');
+                const val = chatInput.value.trim();
+                if (val) {
+                    if (val.startsWith('/')) {
+                        handlePlayerCommand(val);
+                    } else {
+                        sendRealmBroadcast({ 
+                            type: 'chat', 
+                            text: val,
+                            msgId: 'chat-' + Math.random() + '-' + Date.now()
+                        });
+                        appendChatMessage(`[あなた] ${val}`);
+                    }
+                }
+                chatInput.value = '';
+                game.chatOpen = false;
+                document.getElementById('chat-input').blur();
+                document.getElementById('chat-panel').style.display = 'none';
+                document.body.requestPointerLock();
+            }
+            if (e.code === 'Escape') {
+                game.chatOpen = false;
+                document.getElementById('chat-input').blur();
+                document.getElementById('chat-panel').style.display = 'none';
+                document.body.requestPointerLock();
+            }
+            return; 
+        }
+
+        if(e.code === 'KeyE') {
+            if(game.uiOpen) game.closeCraftingUI(); else game.openCraftingUI(); return;
+        }
+
+        if(e.code === 'KeyT' || e.code === 'Slash') {
+            e.preventDefault();
+            game.chatOpen = true;
+            document.exitPointerLock();
+            document.getElementById('chat-panel').style.display = 'flex';
+            setTimeout(() => {
+                const input = document.getElementById('chat-input');
+                input.value = (e.code === 'Slash') ? '/' : '';
+                input.focus();
+            }, 100);
+            return;
+        }
+        
+        if(e.code === 'F5' || e.code === 'KeyV') {
+            e.preventDefault();
+            game.cameraMode = (game.cameraMode + 1) % 3;
+            return;
+        }
+
+        if(game.uiOpen) return;
+
+        if(e.code === 'KeyJ') { game.isMining = true; }
+        if(e.code === 'KeyK') { game.executePlace(); }
+
+        game.keys[e.code]=true;
+        if(e.code.startsWith('Digit')) {
+            let num = parseInt(e.code.slice(-1)); let idx = num - 1; if(num === 0) idx = 9;
+            if(idx >= 0 && idx < 8) game.p.slot = idx;
+        }
+    };
+    
+    window.onkeyup=e=> {
+        if(game.chatOpen) return;
+        game.keys[e.code]=false;
+        if(e.code === 'KeyJ') { game.isMining = false; }
+    };
+    
+    window.onwheel=e=>{ if(game.uiOpen || game.chatOpen) return; game.p.slot = e.deltaY > 0 ? (game.p.slot + 1) % 8 : (game.p.slot - 1 + 8) % 8; };
+
+    window.onmousedown=e=> {
+        if(game.uiOpen || game.chatOpen) return;
+        if(e.button===0) game.isMining = true;
+        else if(e.button===2) game.executePlace();
+    };
+    window.onmouseup=e=> {
+        if(e.button===0) game.isMining = false;
+    }
+
+    window.onmousemove=e=> {
+        if(game.uiOpen || game.chatOpen) return;
+        game.camera.rotation.y -= e.movementX * 0.0025;
+        game.camera.rotation.x = Math.max(-1.4, Math.min(1.4, game.camera.rotation.x - e.movementY * 0.0025));
+    };
+
+    window.oncontextmenu=e=>e.preventDefault();
+    document.body.requestPointerLock();
+};
+
+/* ========================================================================
+   既存拡張要素（泳ぐ・溺れる・朝夜・ベッド・各種動物・敵モブ・PVP）の動作連携
+   ======================================================================== */
+
+BLOCKS[70] = { c: '#ffffff', n: '羊毛', h: 0.4 };
+BLOCKS[71] = { c: '#e63946', n: 'ベッド', h: 0.6, isBed: true };
+
+RECIPES.push({ result: 70, count: 1, ingredients: [{ id: 1, count: 2 }], name: '羊毛 (簡易合成: 草ブロック2)' });
+RECIPES.push({ result: 71, count: 1, ingredients: [{ id: 36, count: 3 }, { id: 70, count: 3 }], name: 'ベッド (木材3 + 羊毛3)' });
+
+const styleNode = document.createElement('style');
+styleNode.innerHTML = `
+    #oxygen-row { display: flex; gap: 4px; position: absolute; top: 36px; left: 15px; }
+    .bubble { width: 14px; height: 14px; background: #00b4d8; border-radius: 50%; border: 1.5px solid #0077b6; filter: drop-shadow(1px 1px 0px #000); }
+    #time-notice { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 14px; font-weight: bold; text-shadow: 1px 1px 2px #000; background: rgba(0,0,0,0.4); padding: 4px 12px; border-radius: 10px; pointer-events: none;}
+`;
+document.head.appendChild(styleNode);
+
+const topHud = document.getElementById('top-hud');
+if(topHud) {
+    const oxRow = document.createElement('div'); oxRow.id = 'oxygen-row'; topHud.appendChild(oxRow);
+}
+const uiWrap = document.getElementById('game-ui');
+if(uiWrap) {
+    const timeNotice = document.createElement('div'); timeNotice.id = 'time-notice'; timeNotice.innerText = '☀ 昼'; uiWrap.appendChild(timeNotice);
+}
+
+// Steve風グラフィック生成
+function createSteveGraphic() {
+    const group = new THREE.Group();
+    const mat = (color) => new THREE.MeshLambertMaterial({ color: color });
+    
+    const addBox = (g, w, h, d, x, y, z, col) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(col));
+        mesh.position.set(x, y, z);
+        mesh.castShadow = true; mesh.receiveShadow = true;
+        g.add(mesh);
+        return mesh;
+    };
+
+    addBox(group, 0.6, 0.8, 0.3, 0, 1.0, 0, 0x00a8a8); 
+    const head = addBox(group, 0.5, 0.5, 0.5, 0, 1.6, 0, 0xffb6c1); 
+    const hair = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.15, 0.52), mat(0x4a2e1b)); hair.position.set(0, 0.2, 0); head.add(hair);
+    
+    addBox(group, 0.2, 0.6, 0.2, -0.15, 0.3, 0, 0x3c44aa); 
+    addBox(group, 0.2, 0.6, 0.2, 0.15, 0.3, 0, 0x3c44aa); 
+    addBox(group, 0.18, 0.6, 0.18, -0.4, 1.0, 0, 0xffb6c1); 
+    addBox(group, 0.18, 0.6, 0.18, 0.4, 1.0, 0, 0xffb6c1); 
+    return group;
+}
+
+function createMobGraphic(type) {
+    const group = new THREE.Group();
+    const mat = (color) => new THREE.MeshLambertMaterial({ color: color });
+    
+    const addBox = (g, w, h, d, x, y, z, col) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(col));
+        mesh.position.set(x, y, z);
+        mesh.castShadow = true; mesh.receiveShadow = true;
+        g.add(mesh);
+        return mesh;
+    };
+
+    if (type === 'sheep') { 
+        addBox(group, 0.8, 0.8, 1.2, 0, 0.5, 0, 0xffffff); 
+        addBox(group, 0.4, 0.4, 0.4, 0, 0.9, 0.6, 0xe0dbcd); 
+        for(let z of [-0.4, 0.4]) for(let x of [-0.3, 0.3]) addBox(group, 0.15, 0.5, 0.15, x, 0.1, z, 0xd0cbbd); 
+    } else if (type === 'cow') { 
+        addBox(group, 0.9, 0.9, 1.4, 0, 0.6, 0, 0x5a3825); 
+        addBox(group, 0.45, 0.45, 0.45, 0, 1.0, 0.7, 0x4a2e1b); 
+        addBox(group, 0.1, 0.2, 0.1, -0.25, 1.2, 0.7, 0xffffff); 
+        addBox(group, 0.1, 0.2, 0.1, 0.25, 1.2, 0.7, 0xffffff); 
+        for(let z of [-0.5, 0.5]) for(let x of [-0.3, 0.3]) addBox(group, 0.2, 0.5, 0.2, x, 0.1, z, 0x3a2213); 
+    } else if (type === 'pig') { 
+        addBox(group, 0.8, 0.7, 1.2, 0, 0.45, 0, 0xffb6c1); 
+        addBox(group, 0.4, 0.4, 0.4, 0, 0.7, 0.6, 0xffa6b1); 
+        addBox(group, 0.2, 0.12, 0.1, 0, 0.65, 0.82, 0xff8691); 
+        for(let z of [-0.4, 0.4]) for(let x of [-0.28, 0.28]) addBox(group, 0.18, 0.4, 0.18, x, 0.1, z, 0xffa6b1); 
+    } else if (type === 'chicken') { 
+        addBox(group, 0.4, 0.4, 0.5, 0, 0.4, 0, 0xffffff); 
+        addBox(group, 0.2, 0.3, 0.2, 0, 0.7, 0.2, 0xffffff); 
+        addBox(group, 0.15, 0.1, 0.15, 0, 0.7, 0.32, 0xffa500); 
+        addBox(group, 0.1, 0.12, 0.1, 0, 0.52, 0.22, 0xff0000); 
+        addBox(group, 0.06, 0.3, 0.06, -0.1, 0.15, 0, 0xffa500); 
+        addBox(group, 0.06, 0.3, 0.06, 0.1, 0.15, 0, 0xffa500); 
+    } else if (type === 'zombie') { 
+        addBox(group, 0.6, 0.9, 0.3, 0, 0.95, 0, 0x00a8a8); 
+        addBox(group, 0.45, 0.45, 0.45, 0, 1.5, 0, 0x557a2b); 
+        addBox(group, 0.15, 0.6, 0.15, -0.2, 0.95, 0.3, 0x557a2b); 
+        addBox(group, 0.15, 0.6, 0.15, 0.2, 0.95, 0.3, 0x557a2b); 
+        addBox(group, 0.18, 0.6, 0.18, -0.15, 0.3, 0, 0x3c44aa); 
+        addBox(group, 0.18, 0.6, 0.18, 0.15, 0.3, 0, 0x3c44aa); 
+    } else if (type === 'skeleton') { 
+        addBox(group, 0.3, 0.9, 0.15, 0, 0.95, 0, 0xd0d0d0); 
+        addBox(group, 0.4, 0.4, 0.4, 0, 1.5, 0, 0xd0d0d0); 
+        addBox(group, 0.08, 0.7, 0.08, -0.2, 0.95, 0.3, 0xd0d0d0); 
+        addBox(group, 0.08, 0.7, 0.08, 0.2, 0.95, 0.3, 0xd0d0d0); 
+        addBox(group, 0.08, 0.7, 0.08, -0.1, 0.3, 0, 0xd0d0d0); 
+        addBox(group, 0.08, 0.7, 0.08, 0.1, 0.3, 0, 0xd0d0d0); 
+    } else if (type === 'creeper') { 
+        addBox(group, 0.5, 0.9, 0.3, 0, 0.85, 0, 0x3aa83a); 
+        addBox(group, 0.45, 0.45, 0.45, 0, 1.45, 0, 0x2e8b2e); 
+        for(let z of [-0.2, 0.2]) for(let x of [-0.2, 0.2]) addBox(group, 0.18, 0.3, 0.18, x, 0.15, z, 0x1e6b1e); 
+    } else if (type === 'spider') { 
+        addBox(group, 0.6, 0.4, 0.8, 0, 0.3, 0, 0x352e2e); 
+        addBox(group, 0.4, 0.3, 0.4, 0, 0.35, 0.5, 0xa02020); 
+        for(let i=0; i<4; i++) {
+            let mz = -0.3 + i*0.2;
+            let lL = addBox(group, 0.6, 0.08, 0.08, -0.5, 0.3, mz, 0x252020); lL.rotation.z = 0.4; 
+            let lR = addBox(group, 0.6, 0.08, 0.08, 0.5, 0.3, mz, 0x252020); lR.rotation.z = -0.4; 
+        }
+    } else if (type === 'enderman') { 
+        addBox(group, 0.4, 1.2, 0.2, 0, 1.9, 0, 0x161616); 
+        const head = addBox(group, 0.35, 0.35, 0.35, 0, 2.65, 0, 0x101010); 
+        const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.04, 0.02), mat(0xcc33ff)); eyeL.position.set(-0.08, 0, 0.18); head.add(eyeL);
+        const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.04, 0.02), mat(0xcc33ff)); eyeR.position.set(0.08, 0, 0.18); head.add(eyeR);
+        addBox(group, 0.08, 1.8, 0.08, -0.22, 1.6, 0, 0x161616); 
+        addBox(group, 0.08, 1.8, 0.08, 0.22, 1.6, 0, 0x161616); 
+        addBox(group, 0.08, 1.8, 0.08, -0.1, 0.9, 0, 0x121212); 
+        addBox(group, 0.08, 1.8, 0.08, 0.1, 0.9, 0, 0x121212); 
+    }
+    return group;
+}
+
+const originalInitThree = MinecraftEngine.prototype.initThree;
+MinecraftEngine.prototype.initThree = function() {
+    originalInitThree.call(this);
+
+    this.timeOfDay = 0.25; 
+    this.oxygen = 10;
+    this.oxTimer = 0;
+    this.mobSpawnTimer = 0;
+    this.mobs = [];
+    this.arrows = [];
+    
+    this.arrowMat = new THREE.MeshBasicMaterial({ color: 0xdddddd });
+    this.arrowGeo = new THREE.BoxGeometry(0.1, 0.1, 0.4);
+};
+
+const originalUpdate = MinecraftEngine.prototype.update;
+MinecraftEngine.prototype.update = function(dt) {
+    originalUpdate.call(this, dt);
+
+    if (this.uiOpen || !this.isReady || this.chatOpen) return;
+
+    if (this.alwaysDay) {
+        this.timeOfDay = 0.25;
+    } else {
+        this.timeOfDay += dt * 0.004; 
+        if(this.timeOfDay > 1.0) this.timeOfDay -= 1.0;
+    }
+
+    let skyCol, fogCol, sunIntensity, ambientIntensity;
+    let noticeStr = '☀ 昼';
+
+    if (this.dimension === 'nether') {
+        skyCol = new THREE.Color(0x180505);
+        sunIntensity = 0.0;
+        ambientIntensity = 0.6;
+        noticeStr = '🔥 ネザー世界';
+    } else {
+        if (this.timeOfDay > 0.2 && this.timeOfDay < 0.7) { 
+            skyCol = new THREE.Color(0x87CEEB);
+            sunIntensity = 0.9;
+            ambientIntensity = 0.4;
+            noticeStr = '☀ 昼';
+        } else if (this.timeOfDay >= 0.7 && this.timeOfDay < 0.8) { 
+            let t = (this.timeOfDay - 0.7) / 0.1;
+            skyCol = new THREE.Color(0x87CEEB).lerp(new THREE.Color(0xff4500), t);
+            sunIntensity = 0.9 * (1 - t);
+            ambientIntensity = 0.4 - t * 0.25;
+            noticeStr = '🌆 夕方';
+        } else if (this.timeOfDay >= 0.8 || this.timeOfDay < 0.1) { 
+            skyCol = new THREE.Color(0x050510);
+            sunIntensity = 0.0;
+            ambientIntensity = 0.12;
+            noticeStr = '🌙 夜 (モンスター出現！)';
+        } else { 
+            let t = (this.timeOfDay - 0.1) / 0.1;
+            skyCol = new THREE.Color(0x050510).lerp(new THREE.Color(0x87CEEB), t);
+            sunIntensity = 0.9 * t;
+            ambientIntensity = 0.12 + t * 0.28;
+            noticeStr = '🌅 朝';
+        }
+    }
+    
+    this.scene.background = skyCol;
+    this.scene.fog.color = skyCol;
+    this.sun.intensity = sunIntensity;
+    this.ambientLight.intensity = ambientIntensity;
+    
+    const noticeEl = document.getElementById('time-notice');
+    if(noticeEl) noticeEl.innerText = noticeStr;
+
+    const headBlock = this.getV(this.p.pos.x, this.p.pos.y + 1.6, this.p.pos.z);
+    const bodyBlock = this.getV(this.p.pos.x, this.p.pos.y + 0.5, this.p.pos.z);
+    
+    const inWater = [5, 51, 52, 53].includes(bodyBlock);
+    const headInWater = [5, 51, 52, 53].includes(headBlock);
+
+    if (inWater) {
+        this.p.vel.y += 18 * dt; 
+        this.p.vel.y = Math.max(-2.0, Math.min(2.0, this.p.vel.y));
+
+        if (this.keys['Space']) {
+            this.p.vel.y = headInWater ? 2.5 : 6.0; 
+        }
+    }
+
+    if (headInWater && this.gameMode !== 'creative') {
+        this.oxTimer += dt;
+        if (this.oxTimer > 1.0) {
+            this.oxTimer = 0;
+            this.oxygen = Math.max(0, this.oxygen - 1);
+            if (this.oxygen <= 0) {
+                this.p.hp = Math.max(0, this.p.hp - 2); 
+            }
+        }
+    } else {
+        this.oxygen = 10;
+        this.oxTimer = 0;
+    }
+
+    const oxRow = document.getElementById('oxygen-row');
+    if (oxRow) {
+        oxRow.innerHTML = '';
+        if (headInWater || this.oxygen < 10) {
+            for(let i=0; i<this.oxygen; i++) oxRow.innerHTML += '<div class="bubble"></div>';
+        }
+    }
+
+    this.mobSpawnTimer += dt;
+    if (this.mobSpawnTimer > 3.0 && !this.isPvpMode) { 
+        this.mobSpawnTimer = 0;
+        if (this.mobs.length < 15) { 
+            let rx = this.p.pos.x + (Math.random() - 0.5) * 50;
+            let rz = this.p.pos.z + (Math.random() - 0.5) * 50;
+            let ry = Math.floor(this.getH(rx, rz));
+            
+            let currentBlock = this.getV(rx, ry, rz);
+            let aboveBlock = this.getV(rx, ry + 1, rz);
+            
+            if (aboveBlock === 0 && ry > 0) {
+                let isNight = (this.timeOfDay >= 0.75 || this.timeOfDay < 0.1);
+                let isCave = (ry < 30); 
+                
+                let mType = null;
+                if (this.dimension === 'nether') {
+                    if (this.allowSpawnEnemies) {
+                        let r = Math.random();
+                        if (r < 0.5) mType = 'zombie'; 
+                        else if (r < 0.8) mType = 'creeper';
+                        else mType = 'enderman';
+                    }
+                } else {
+                    if (this.allowSpawnEnemies && (isNight || isCave)) {
+                        let r = Math.random();
+                        if(r < 0.3) mType = 'zombie';
+                        else if(r < 0.55) mType = 'skeleton';
+                        else if(r < 0.75) mType = 'creeper';
+                        else if(r < 0.9) mType = 'spider';
+                        else mType = 'enderman';
+                    } else if (currentBlock === 1) { 
+                        let r = Math.random();
+                        if(r < 0.3) mType = 'sheep';
+                        else if(r < 0.55) mType = 'cow';
+                        else if(r < 0.8) mType = 'pig';
+                        else mType = 'chicken';
+                    }
+                }
+
+                if (mType) {
+                    const mMesh = createMobGraphic(mType);
+                    mMesh.position.set(rx, ry + 1, rz);
+                    this.scene.add(mMesh);
+                    
+                    this.mobs.push({
+                        type: mType,
+                        mesh: mMesh,
+                        pos: new THREE.Vector3(rx, ry + 1, rz),
+                        vel: new THREE.Vector3(),
+                        hp: (mType==='enderman') ? 40 : 20,
+                        isEnemy: ['zombie','skeleton','creeper','spider','enderman'].includes(mType),
+                        aiTimer: 0,
+                        targetDir: new THREE.Vector3(),
+                        actionState: 0,
+                        damageTimer: 0,
+                        dying: false,
+                        dyingTimer: 0,
+                        dropped: false
+                    });
+                }
+            }
+        }
+    }
+
+    for(let i = this.mobs.length - 1; i >= 0; i--) {
+        const mob = this.mobs[i];
+
+        if (!this.allowSpawnEnemies && mob.isEnemy) {
+            this.scene.remove(mob.mesh);
+            this.mobs.splice(i, 1);
+            continue;
+        }
+
+        let dist = mob.pos.distanceTo(this.p.pos);
+        
+        if (dist > 70) {
+            this.scene.remove(mob.mesh);
+            this.mobs.splice(i, 1);
+            continue;
+        }
+
+        if (mob.damageTimer > 0) {
+            mob.damageTimer -= dt;
+            mob.mesh.traverse(child => {
+                if (child.isMesh && child.material) child.material.emissive.setHex(0xff3333);
+            });
+        } else if (!mob.dying) {
+            mob.mesh.traverse(child => {
+                if (child.isMesh && child.material) child.material.emissive.setHex(0x000000);
+            });
+        }
+
+        if (mob.dying) {
+            mob.dyingTimer -= dt;
+            const progress = (0.6 - mob.dyingTimer) / 0.6;
+            mob.mesh.rotation.z = progress * (Math.PI / 2);
+            mob.mesh.position.y = mob.pos.y - progress * 0.3; 
+            
+            mob.mesh.traverse(child => {
+                if (child.isMesh && child.material) {
+                    child.material.transparent = true;
+                    child.material.opacity = Math.max(0, mob.dyingTimer / 0.6);
+                    child.material.emissive.setHex(0xff0000); 
+                }
+            });
+
+            if (Math.random() < 0.5) {
+                this.createSmokeParticle(mob.pos);
+            }
+
+            if (mob.dyingTimer <= 0) {
+                if (!mob.dropped) {
+                    mob.dropped = true;
+                    if (this.gameMode === 'survival') {
+                        if (mob.type === 'sheep') this.invCounts[70] = (this.invCounts[70] || 0) + 2;
+                        else if (mob.type === 'zombie') this.invCounts[101] = (this.invCounts[101] || 0) + 1;
+                        else if (mob.type === 'skeleton') this.invCounts[22] = (this.invCounts[22] || 0) + 2;
+                        else if (mob.type === 'creeper') this.invCounts[31] = (this.invCounts[31] || 0) + 1;
+                    }
+                    this.updateHUD();
+                }
+                this.scene.remove(mob.mesh);
+                this.mobs.splice(i, 1);
+            }
+            continue; 
+        }
+
+        mob.aiTimer += dt;
+        mob.vel.y -= 20 * dt;
+        
+        if (mob.aiTimer > 1.0) {
+            mob.aiTimer = 0;
+            if (mob.isEnemy && dist < 20) {
+                mob.targetDir.copy(this.p.pos).sub(mob.pos);
+                mob.targetDir.y = 0;
+                mob.targetDir.normalize();
+                
+                if (mob.type === 'skeleton' && dist > 4 && Math.random() < 0.4) {
+                    const arrow = new THREE.Mesh(this.arrowGeo, this.arrowMat);
+                    arrow.position.copy(mob.pos).y += 1.2;
+                    let aDir = new THREE.Vector3().copy(this.p.pos).sub(arrow.position).normalize();
+                    this.scene.add(arrow);
+                    this.arrows.push({ mesh: arrow, dir: aDir, timer: 0 });
+                }
+            } else {
+                if (Math.random() < 0.6) {
+                    let angle = Math.random() * Math.PI * 2;
+                    mob.targetDir.set(Math.sin(angle), 0, Math.cos(angle));
+                } else {
+                    mob.targetDir.set(0, 0, 0);
+                }
+            }
+        }
+
+        let speed = mob.isEnemy ? 3.5 : 1.5;
+        if (mob.type === 'spider') speed = 5.0; 
+        if (mob.type === 'enderman') speed = 5.5; 
+
+        if (mob.type === 'creeper' && dist < 2.5) {
+            mob.targetDir.set(0,0,0); 
+            mob.actionState += dt;
+            let flash = Math.sin(mob.actionState * 25) > 0;
+            mob.mesh.traverse(child => {
+                if(child.material) child.material.color.setHex(flash ? 0xffffff : 0x2e8b2e);
+            });
+
+            if (mob.actionState > 1.5) { 
+                for(let x=-2; x<=2; x++) {
+                    for(let y=-2; y<=2; y++) {
+                        for(let z=-2; z<=2; z++) {
+                            let bx = Math.floor(mob.pos.x) + x;
+                            let by = Math.floor(mob.pos.y) + y;
+                            let bz = Math.floor(mob.pos.z) + z;
+                            if(this.getV(bx, by, bz) !== 9) this.setV(bx, by, bz, 0); 
+                        }
+                    }
+                }
+                if (dist < 5.0 && this.gameMode !== 'creative') {
+                    this.p.hp = Math.max(0, this.p.hp - Math.floor((6.0 - dist) * 3));
+                    this.p.damageTimer = 0.2;
+                    let kbDir = new THREE.Vector3().copy(this.p.pos).sub(mob.pos).setY(0).normalize().multiplyScalar(4.5);
+                    this.p.vel.add(kbDir.setY(4.5));
+                    this.triggerDamageFlash();
+                }
+                
+                this.scene.remove(mob.mesh);
+                this.mobs.splice(i, 1);
+                this.updateHUD();
+                continue;
+            }
+        } else if (mob.type === 'creeper') {
+            mob.actionState = 0; 
+        }
+
+        if (mob.type === 'enderman' && dist < 12 && dist > 5 && Math.random() < 0.02) {
+            mob.pos.copy(this.p.pos).add(new THREE.Vector3((Math.random()-0.5)*4, 0, (Math.random()-0.5)*4));
+            mob.pos.y = this.getH(mob.pos.x, mob.pos.z) + 1;
+        }
+
+        let mx = mob.targetDir.x * speed * dt;
+        let mz = mob.targetDir.z * speed * dt;
+        let my = mob.vel.y * dt;
+
+        const checkCollision = (nx, ny, nz) => {
+            let w = mob.type === 'pig' ? 0.4 : 0.3; 
+            let h1 = 0.1; 
+            let h2 = mob.type === 'pig' ? 0.7 : 1.5; 
+            
+            for (let dx of [-w, w]) {
+                for (let dz of [-w, w]) {
+                    for (let dy of [h1, h2]) {
+                        let b = this.getV(nx + dx, ny + dy, nz + dz);
+                        if (b !== 0 && BLOCKS[b] && !BLOCKS[b].tr) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        };
+
+        if (!checkCollision(mob.pos.x + mx, mob.pos.y, mob.pos.z)) mob.pos.x += mx;
+        else if (mob.vel.y === 0) mob.vel.y = 6.0; 
+        
+        if (!checkCollision(mob.pos.x, mob.pos.y, mob.pos.z + mz)) mob.pos.z += mz;
+        else if (mob.vel.y === 0) mob.vel.y = 6.0;
+
+        if (!checkCollision(mob.pos.x, mob.pos.y + my, mob.pos.z)) {
+            mob.pos.y += my;
+        } else {
+            mob.vel.y = 0;
+        }
+
+        mob.mesh.position.copy(mob.pos);
+        if(mob.targetDir.length() > 0) {
+            mob.mesh.rotation.y = Math.atan2(mob.targetDir.x, mob.targetDir.z);
+        }
+
+        if (mob.isEnemy && mob.type !== 'skeleton' && dist < 1.6 && this.gameMode !== 'creative') {
+            if(!mob.attackCooldown) mob.attackCooldown = 0;
+            mob.attackCooldown += dt;
+            if(mob.attackCooldown > 1.0) {
+                mob.attackCooldown = 0;
+                this.p.hp = Math.max(0, this.p.hp - (mob.type==='zombie'?3 : mob.type==='spider'?2 : 5));
+                this.p.damageTimer = 0.2;
+                
+                let kbDir = new THREE.Vector3().copy(this.p.pos).sub(mob.pos).setY(0).normalize().multiplyScalar(4.0);
+                this.p.vel.add(kbDir.setY(4.0));
+                
+                this.triggerDamageFlash();
+                this.updateHUD();
+            }
+        }
+    }
+
+    for(let i = this.arrows.length - 1; i >= 0; i--) {
+        const arrow = this.arrows[i];
+        arrow.timer += dt;
+        arrow.mesh.position.add(arrow.dir.clone().multiplyScalar(15 * dt));
+        
+        let hitBlock = this.getV(arrow.mesh.position.x, arrow.mesh.position.y, arrow.mesh.position.z);
+        let pDist = arrow.mesh.position.distanceTo(this.p.pos);
+
+        if (pDist < 1.2 && !this.p.dying && this.gameMode !== 'creative') { 
+            this.p.hp = Math.max(0, this.p.hp - 2);
+            this.p.damageTimer = 0.2;
+            this.p.vel.add(arrow.dir.clone().setY(0).normalize().multiplyScalar(3.5).setY(3.5));
+            this.triggerDamageFlash();
+            this.scene.remove(arrow.mesh);
+            this.arrows.splice(i, 1);
+            this.updateHUD();
+        } else if ((hitBlock !== 0 && !BLOCKS[hitBlock].tr) || arrow.timer > 3.0) { 
+            this.scene.remove(arrow.mesh);
+            this.arrows.splice(i, 1);
+        }
+    }
+};
+
+const originalExecutePlace = MinecraftEngine.prototype.executePlace;
+MinecraftEngine.prototype.executePlace = function() {
+    if(!this.point) return;
+    const currentHotbarId = this.hotbarIds[this.p.slot];
+    
+    const targetBlockId = this.getV(this.point.v.x, this.point.v.y, this.point.v.z);
+    if (BLOCKS[targetBlockId] && BLOCKS[targetBlockId].isBed) {
+        if (this.timeOfDay >= 0.75 || this.timeOfDay < 0.1) {
+            appendChatMessage('[システム] ベッドで睡眠し、朝を迎えました。');
+            this.timeOfDay = 0.25; 
+            for(let mob of this.mobs) this.scene.remove(mob.mesh);
+            this.mobs = [];
+        } else {
+            appendChatMessage('[システム] 夜間のみベッドを使用できます。');
+        }
+        return;
+    }
+
+    originalExecutePlace.call(this);
+};
+
+const originalUpdateMining = MinecraftEngine.prototype.updateMining;
+MinecraftEngine.prototype.updateMining = function(dt) {
+    originalUpdateMining.call(this, dt);
+};
+
+function checkAndCreatePortal(game, px, py, pz) {
+    for (let x = px - 4; x <= px + 2; x++) {
+        for (let y = py - 4; y <= py + 2; y++) {
+            for (let z = pz - 4; z <= pz + 2; z++) {
+                let matchX = true;
+                for (let dx = 0; dx <= 1; dx++) {
+                    if (game.getV(x + dx, y - 1, z) !== 29) matchX = false;
+                    if (game.getV(x + dx, y + 3, z) !== 29) matchX = false;
+                }
+                for (let dy = 0; dy <= 2; dy++) {
+                    if (game.getV(x - 1, y + dy, z) !== 29) matchX = false;
+                    if (game.getV(x + 2, y + dy, z) !== 29) matchX = false;
+                }
+                if (matchX) {
+                    for (let dx = 0; dx <= 1; dx++) {
+                        for (let dy = 0; dy <= 2; dy++) {
+                            let cv = game.getV(x + dx, y + dy, z);
+                            if (cv === 0 || cv === 60) {
+                                game.setV(x + dx, y + dy, z, 60, true);
+                            }
+                        }
+                    }
+                    return;
+                }
+
+                let matchZ = true;
+                for (let dz = 0; dz <= 1; dz++) {
+                    if (game.getV(x, y - 1, z + dz) !== 29) matchZ = false;
+                    if (game.getV(x, y + 3, z + dz) !== 29) matchZ = false;
+                }
+                for (let dy = 0; dy <= 2; dy++) {
+                    if (game.getV(x, y + dy, z - 1) !== 29) matchZ = false;
+                    if (game.getV(x, y + dy, z + 2) !== 29) matchZ = false;
+                }
+                if (matchZ) {
+                    for (let dz = 0; dz <= 1; dz++) {
+                        for (let dy = 0; dy <= 2; dy++) {
+                            let cv = game.getV(x, y + dy, z + dz);
+                            if (cv === 0 || cv === 60) {
+                                game.setV(x, y + dy, z + dz, 60, true);
+                            }
+                        }
+                    }
+                    return;
+                }
+            }
+        }
+    }
+}
+
+function checkAndDestroyPortal(game, px, py, pz) {
+    for (let x = px - 3; x <= px + 3; x++) {
+        for (let y = py - 3; y <= py + 3; y++) {
+            for (let z = pz - 3; z <= pz + 3; z++) {
+                if (game.getV(x, y, z) === 60) {
+                    let frameOK = false;
+                    for (let ox = -2; ox <= 1; ox++) {
+                        for (let oy = -2; oy <= 0; oy++) {
+                            let lx = x + ox, ly = y + oy;
+                            let subOK = true;
+                            for (let dx = 0; dx <= 1; dx++) {
+                                if (game.getV(lx + dx, ly - 1, z) !== 29) subOK = false;
+                                if (game.getV(lx + dx, ly + 3, z) !== 29) subOK = false;
+                            }
+                            for (let dy = 0; dy <= 2; dy++) {
+                                if (game.getV(lx - 1, ly + dy, z) !== 29) subOK = false;
+                                if (game.getV(lx + 2, ly + dy, z) !== 29) subOK = false;
+                            }
+                            if (subOK) frameOK = true;
+                        }
+                    }
+                    for (let oz = -2; oz <= 1; oz++) {
+                        for (let oy = -2; oy <= 0; oy++) {
+                            let lz = z + oz, ly = y + oy;
+                            let subOK = true;
+                            for (let dz = 0; dz <= 1; dz++) {
+                                if (game.getV(x, ly - 1, lz + dz) !== 29) subOK = false;
+                                if (game.getV(x, ly + 3, lz + dz) !== 29) subOK = false;
+                            }
+                            for (let dy = 0; dy <= 2; dy++) {
+                                if (game.getV(x, ly + dy, lz - 1) !== 29) subOK = false;
+                                if (game.getV(x, ly + dy, lz + 2) !== 29) subOK = false;
+                            }
+                            if (subOK) frameOK = true;
+                        }
+                    }
+                    if (!frameOK) {
+                        game.setV(x, y, z, 0, true);
+                    }
+                }
+            }
+        }
+    }
+}
+</script>
+</body>
+</html>
